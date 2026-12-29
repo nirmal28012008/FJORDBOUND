@@ -1,15 +1,15 @@
+import { QuadrupoleVehicle } from './vehicle.js';
+
 /**
  * Icy Fjord Environment & Rendering System
  * Renders an atmospheric arctic fjord with aurora borealis, parallax mountains,
- * animated water, drifting ice floes, falling snow, and a controllable longboat.
+ * animated water, drifting ice floes, falling snow, and the quadrupole vehicle.
  */
 export class FjordEnvironment {
   constructor() {
     this.time = 0;
     this.cameraX = 0;
-    this.boatX = 0;
-    this.boatVx = 0;
-    this.boatFacing = 1; // 1 = right, -1 = left
+    this.vehicle = new QuadrupoleVehicle(0);
 
     this.width = 1280;
     this.height = 720;
@@ -71,27 +71,9 @@ export class FjordEnvironment {
   update(dt, engine) {
     this.time += dt;
 
-    // Boat horizontal movement
-    const accel = 420;
-    const maxSpeed = 220;
-    const drag = 3.2;
-
-    let moveDir = 0;
-    if (engine.isKeyDown('ArrowLeft') || engine.isKeyDown('KeyA')) moveDir -= 1;
-    if (engine.isKeyDown('ArrowRight') || engine.isKeyDown('KeyD')) moveDir += 1;
-
-    if (moveDir !== 0) {
-      this.boatVx += moveDir * accel * dt;
-      this.boatFacing = moveDir;
-    } else {
-      this.boatVx -= this.boatVx * Math.min(drag * dt, 1);
-    }
-
-    this.boatVx = Math.max(-maxSpeed, Math.min(maxSpeed, this.boatVx));
-    this.boatX += this.boatVx * dt;
-
-    // Smooth camera follow
-    this.cameraX += (this.boatX - this.cameraX) * Math.min(4 * dt, 1);
+    // Update quadrupole vehicle & smooth camera follow
+    this.vehicle.update(dt, engine);
+    this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
 
     // Update snowflakes
     for (const flake of this.snowflakes) {
@@ -132,7 +114,11 @@ export class FjordEnvironment {
 
     this._renderWater(ctx, w, h, horizonY);
     this._renderIceFloes(ctx, w, horizonY);
-    this._renderBoat(ctx, w, horizonY);
+
+    const vehicleScreenX = w * 0.5 + (this.vehicle.x - this.cameraX);
+    const vehicleBaseY = horizonY + (h - horizonY) * 0.52;
+    this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
+
     this._renderSnow(ctx, w, h);
   }
 

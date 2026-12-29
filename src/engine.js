@@ -21,6 +21,14 @@ export class GameEngine {
 
     /** @type {Set<string>} */
     this.keys = new Set();
+    /** @type {Set<string>} */
+    this.justPressedKeys = new Set();
+
+    // Mouse / pointer state
+    this.mouseX = 0;
+    this.mouseY = 0;
+    this.pendingClick = null;
+    this.pendingWheelDelta = 0;
 
     /** @type {Array<{ update?: (dt: number, engine: GameEngine) => void, render?: (ctx: CanvasRenderingContext2D, engine: GameEngine) => void, onResize?: (w: number, h: number) => void }>} */
     this.systems = [];
@@ -28,12 +36,18 @@ export class GameEngine {
     this._onResize = this._handleResize.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
+    this._onMouseMove = this._handleMouseMove.bind(this);
+    this._onMouseDown = this._handleMouseDown.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
     this._loop = this._tick.bind(this);
 
     this._handleResize();
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
+    this.canvas.addEventListener('mousemove', this._onMouseMove);
+    this.canvas.addEventListener('mousedown', this._onMouseDown);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
   }
 
   /**
@@ -54,6 +68,27 @@ export class GameEngine {
    */
   isKeyDown(code) {
     return this.keys.has(code);
+  }
+
+  /**
+   * Check if a key code was pressed this frame (single trigger).
+   * @param {string} code
+   * @returns {boolean}
+   */
+  wasKeyPressed(code) {
+    return this.justPressedKeys.has(code);
+  }
+
+  consumeClick() {
+    const click = this.pendingClick;
+    this.pendingClick = null;
+    return click;
+  }
+
+  consumeWheel() {
+    const delta = this.pendingWheelDelta;
+    this.pendingWheelDelta = 0;
+    return delta;
   }
 
   start() {
@@ -80,6 +115,9 @@ export class GameEngine {
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
+    this.canvas.removeEventListener('mousemove', this._onMouseMove);
+    this.canvas.removeEventListener('mousedown', this._onMouseDown);
+    this.canvas.removeEventListener('wheel', this._onWheel);
   }
 
   _handleResize() {
@@ -106,6 +144,9 @@ export class GameEngine {
       e.preventDefault();
       this.togglePause();
     }
+    if (!e.repeat) {
+      this.justPressedKeys.add(e.code);
+    }
     this.keys.add(e.code);
   }
 
@@ -114,6 +155,35 @@ export class GameEngine {
    */
   _handleKeyUp(e) {
     this.keys.delete(e.code);
+  }
+
+  /**
+   * @param {MouseEvent} e
+   */
+  _handleMouseMove(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouseX = e.clientX - rect.left;
+    this.mouseY = e.clientY - rect.top;
+  }
+
+  /**
+   * @param {MouseEvent} e
+   */
+  _handleMouseDown(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouseX = e.clientX - rect.left;
+    this.mouseY = e.clientY - rect.top;
+    if (e.button === 0) {
+      this.pendingClick = { x: this.mouseX, y: this.mouseY };
+    }
+  }
+
+  /**
+   * @param {WheelEvent} e
+   */
+  _handleWheel(e) {
+    e.preventDefault();
+    this.pendingWheelDelta += Math.sign(e.deltaY);
   }
 
   /**
@@ -134,6 +204,8 @@ export class GameEngine {
         }
       }
     }
+
+    this.justPressedKeys.clear();
 
     this.ctx.clearRect(0, 0, this.width, this.height);
     for (const system of this.systems) {

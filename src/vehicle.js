@@ -1,6 +1,6 @@
 /**
  * Glacier-Floe Quadrupole Vehicle
- * Features a sculpted glacier-floe chassis, four magnetic poles (N/S quadrupole),
+ * Features a sculpted glacier-floe chassis, four controllable magnetic poles (N/S quadrupole),
  * animated flux arcs, rotor/thruster sprites, ice-spray particles, and a central pressure gauge.
  */
 export class QuadrupoleVehicle {
@@ -17,22 +17,159 @@ export class QuadrupoleVehicle {
     // Magnetic flux intensity (0.5 to 1.5)
     this.fluxBoost = 1.0;
 
+    // Field alignment angle in radians (-45 deg to +45 deg)
+    this.fieldAngle = 0;
+    this.targetFieldAngle = 0;
+
+    // Four magnetic poles (quadrupole array)
+    this.poles = [
+      { id: 1, x: -42, y: -26, polarity: 'N', color: '#ff5a5f', glow: 'rgba(255, 90, 95, 0.55)', active: true, pulse: 0 },
+      { id: 2, x: 42, y: -26, polarity: 'S', color: '#4ea8ff', glow: 'rgba(78, 168, 255, 0.55)', active: true, pulse: 0 },
+      { id: 3, x: -46, y: 2, polarity: 'S', color: '#4ea8ff', glow: 'rgba(78, 168, 255, 0.45)', active: true, pulse: 0 },
+      { id: 4, x: 46, y: 2, polarity: 'N', color: '#ff5a5f', glow: 'rgba(255, 90, 95, 0.45)', active: true, pulse: 0 },
+    ];
+
+    this.patternIndex = 0;
+    this.hoveredPoleId = null;
+
+    // Last screen transform for mouse hit-testing
+    this._lastScreenX = 0;
+    this._lastBaseY = 0;
+
+    // Floating feedback banner
+    this.feedbackText = '';
+    this.feedbackTimer = 0;
+
     // Ice spray / wake particles
     this.particles = [];
+  }
+
+  _showFeedback(text) {
+    this.feedbackText = text;
+    this.feedbackTimer = 1.4;
+  }
+
+  _togglePole(index) {
+    const pole = this.poles[index];
+    if (!pole) return;
+    pole.active = !pole.active;
+    pole.pulse = 1.0;
+    this._showFeedback(`Pole ${pole.id} (${pole.polarity}): ${pole.active ? 'ON' : 'OFF'}`);
+  }
+
+  _cyclePolePattern() {
+    const patterns = [
+      { name: 'All Poles Active', mask: [true, true, true, true] },
+      { name: 'Diagonal A (1 & 4)', mask: [true, false, false, true] },
+      { name: 'Diagonal B (2 & 3)', mask: [false, true, true, false] },
+      { name: 'Upper Pair (1 & 2)', mask: [true, true, false, false] },
+    ];
+    this.patternIndex = (this.patternIndex + 1) % patterns.length;
+    const p = patterns[this.patternIndex];
+    this.poles.forEach((pole, idx) => {
+      if (pole.active !== p.mask[idx]) {
+        pole.pulse = 1.0;
+      }
+      pole.active = p.mask[idx];
+    });
+    this._showFeedback(`Pattern: ${p.name}`);
   }
 
   update(dt, engine) {
     this.time += dt;
 
-    const accel = 480;
-    const maxSpeed = 260;
+    if (this.feedbackTimer > 0) {
+      this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+    }
+
+    // Pole pulse decay
+    for (const pole of this.poles) {
+      if (pole.pulse > 0) {
+        pole.pulse = Math.max(0, pole.pulse - dt * 2.5);
+      }
+    }
+
+    // Keyboard: 1-4 toggle individual poles
+    if (engine.wasKeyPressed('Digit1')) this._togglePole(0);
+    if (engine.wasKeyPressed('Digit2')) this._togglePole(1);
+    if (engine.wasKeyPressed('Digit3')) this._togglePole(2);
+    if (engine.wasKeyPressed('Digit4')) this._togglePole(3);
+
+    // Keyboard: Q cycles pole activation pattern
+    if (engine.wasKeyPressed('KeyQ')) {
+      this._cyclePolePattern();
+    }
+
+    // Field alignment: E / R keys or mouse wheel
+    const maxAngle = Math.PI / 4; // 45 deg
+    if (engine.isKeyDown('KeyE')) {
+      this.targetFieldAngle = Math.max(-maxAngle, this.targetFieldAngle - 1.4 * dt);
+    }
+    if (engine.isKeyDown('KeyR')) {
+      this.targetFieldAngle = Math.min(maxAngle, this.targetFieldAngle + 1.4 * dt);
+    }
+    if (engine.wasKeyPressed('KeyF')) {
+      this.targetFieldAngle = 0;
+      this._showFeedback('Field Alignment: 0°');
+    }
+
+    const wheel = engine.consumeWheel();
+    if (wheel !== 0) {
+      this.targetFieldAngle = Math.max(
+        -maxAngle,
+        Math.min(maxAngle, this.targetFieldAngle + wheel * 0.08)
+      );
+      const deg = Math.round((this.targetFieldAngle * 180) / Math.PI);
+      this._showFeedback(`Field Alignment: ${deg}°`);
+    }
+
+    this.fieldAngle += (this.targetFieldAngle - this.fieldAngle) * Math.min(10 * dt, 1);
+
+    // Mouse hover & click hit-testing against the 4 poles
+    const bob = Math.sin(this.time * 2.4) * 3.2;
+    const vx = this._lastScreenX;
+    const vy = this._lastBaseY + bob;
+    this.hoveredPoleId = null;
+
+    for (let i = 0; i < this.poles.length; i++) {
+      const pole = this.poles[i];
+      const px = vx + pole.x;
+      const py = vy + pole.y;
+      const dx = engine.mouseX - px;
+      const dy = engine.mouseY - py;
+      if (dx * dx + dy * dy <= 16 * 16) {
+        this.hoveredPoleId = pole.id;
+        break;
+      }
+    }
+
+    const click = engine.consumeClick();
+    if (click) {
+      for (let i = 0; i < this.poles.length; i++) {
+        const pole = this.poles[i];
+        const px = vx + pole.x;
+        const py = vy + pole.y;
+        const dx = click.x - px;
+        const dy = click.y - py;
+        if (dx * dx + dy * dy <= 18 * 18) {
+          this._togglePole(i);
+          break;
+        }
+      }
+    }
+
+    // Propulsion
+    const activeCount = this.poles.filter((p) => p.active).length;
+    const poleFactor = activeCount / 4; // 0 to 1
+
+    const accel = 480 * (0.35 + 0.65 * poleFactor);
+    const maxSpeed = 260 * (0.4 + 0.6 * poleFactor);
     const drag = 3.0;
 
     let moveDir = 0;
     if (engine.isKeyDown('ArrowLeft') || engine.isKeyDown('KeyA')) moveDir -= 1;
     if (engine.isKeyDown('ArrowRight') || engine.isKeyDown('KeyD')) moveDir += 1;
 
-    // Optional flux boost with W / ArrowUp
     const boosting = engine.isKeyDown('ArrowUp') || engine.isKeyDown('KeyW');
     this.fluxBoost += ((boosting ? 1.45 : 1.0) - this.fluxBoost) * Math.min(6 * dt, 1);
 
@@ -47,9 +184,9 @@ export class QuadrupoleVehicle {
     this.vx = Math.max(-effectiveMax, Math.min(effectiveMax, this.vx));
     this.x += this.vx * dt;
 
-    // Pressure gauge responds to speed + magnetic boost
-    const speedRatio = Math.min(Math.abs(this.vx) / maxSpeed, 1);
-    this.targetPressure = 0.2 + speedRatio * 0.55 + (boosting ? 0.22 : 0);
+    // Pressure gauge responds to speed, active poles, and magnetic boost
+    const speedRatio = Math.min(Math.abs(this.vx) / 260, 1);
+    this.targetPressure = 0.12 + poleFactor * 0.18 + speedRatio * 0.48 + (boosting ? 0.2 : 0);
     this.pressure += (this.targetPressure - this.pressure) * Math.min(5 * dt, 1);
 
     // Emit ice-spray particles when moving
@@ -70,7 +207,7 @@ export class QuadrupoleVehicle {
       const p = this.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 65 * dt; // gravity
+      p.vy += 65 * dt;
       p.life -= dt;
       if (p.life <= 0) {
         this.particles.splice(i, 1);
@@ -79,30 +216,25 @@ export class QuadrupoleVehicle {
   }
 
   render(ctx, screenX, baseY) {
+    this._lastScreenX = screenX;
+    this._lastBaseY = baseY;
+
     const bob = Math.sin(this.time * 2.4) * 3.2;
     const tilt = Math.sin(this.time * 1.7) * 0.025 + (this.vx / 260) * 0.045;
 
-    // Render ice-spray particles behind/around hull
     this._renderParticles(ctx, screenX, baseY + bob);
 
     ctx.save();
     ctx.translate(screenX, baseY + bob);
     ctx.rotate(tilt);
 
-    // 1. Glacier-floe chassis (layered ice + reinforced frame)
     this._renderGlacierHull(ctx);
-
-    // 2. Four magnetic poles (quadrupole array: 2 North, 2 South)
+    this._renderFieldAlignmentIndicator(ctx);
     this._renderQuadrupolePoles(ctx);
-
-    // 3. Animated magnetic flux arcs between poles
     this._renderMagneticFlux(ctx);
-
-    // 4. Vehicle rotor / turbine sprite
     this._renderRotorSprite(ctx);
-
-    // 5. Central pressure gauge
     this._renderPressureGauge(ctx);
+    this._renderFeedbackBanner(ctx);
 
     ctx.restore();
   }
@@ -175,47 +307,83 @@ export class QuadrupoleVehicle {
     ctx.restore();
   }
 
-  _renderQuadrupolePoles(ctx) {
-    // Four poles arranged around the central gauge:
-    // Front-Upper (N), Rear-Upper (S), Front-Lower (S), Rear-Lower (N)
-    const poles = [
-      { x: -42, y: -26, polarity: 'N', color: '#ff5a5f', glow: 'rgba(255, 90, 95, 0.55)' },
-      { x: 42, y: -26, polarity: 'S', color: '#4ea8ff', glow: 'rgba(78, 168, 255, 0.55)' },
-      { x: -46, y: 2, polarity: 'S', color: '#4ea8ff', glow: 'rgba(78, 168, 255, 0.45)' },
-      { x: 46, y: 2, polarity: 'N', color: '#ff5a5f', glow: 'rgba(255, 90, 95, 0.45)' },
-    ];
+  _renderFieldAlignmentIndicator(ctx) {
+    ctx.save();
+    ctx.translate(0, -20);
+    ctx.rotate(this.fieldAngle);
 
+    // Subtle alignment arc & vector arrow
+    ctx.strokeStyle = 'rgba(130, 235, 255, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -22);
+    ctx.lineTo(0, -34);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(130, 235, 255, 0.8)';
+    ctx.beginPath();
+    ctx.moveTo(0, -38);
+    ctx.lineTo(-4, -31);
+    ctx.lineTo(4, -31);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _renderQuadrupolePoles(ctx) {
     const pulse = 0.75 + 0.25 * Math.sin(this.time * 5 * this.fluxBoost);
 
-    for (const pole of poles) {
+    for (const pole of this.poles) {
       ctx.save();
       ctx.translate(pole.x, pole.y);
 
-      // Magnetic aura
-      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 18 * pulse * this.fluxBoost);
-      aura.addColorStop(0, pole.glow);
-      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(0, 0, 18 * pulse * this.fluxBoost, 0, Math.PI * 2);
-      ctx.fill();
+      // Expanding toggle pulse ring
+      if (pole.pulse > 0) {
+        const ringR = 10 + (1 - pole.pulse) * 18;
+        ctx.strokeStyle = `rgba(215, 245, 255, ${pole.pulse.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Hover selection ring
+      if (this.hoveredPoleId === pole.id) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Magnetic aura (only when active)
+      if (pole.active) {
+        const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 18 * pulse * this.fluxBoost);
+        aura.addColorStop(0, pole.glow);
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18 * pulse * this.fluxBoost, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Copper coil base
-      ctx.fillStyle = '#b87333';
+      ctx.fillStyle = pole.active ? '#b87333' : '#524235';
       ctx.fillRect(-6, -4, 12, 8);
 
       // Pole cap
-      ctx.fillStyle = pole.color;
+      ctx.fillStyle = pole.active ? pole.color : '#2c3a47';
       ctx.beginPath();
       ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = '#e6f2f8';
+      ctx.strokeStyle = pole.active ? '#e6f2f8' : '#657786';
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
       // Polarity label
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = pole.active ? '#ffffff' : '#8fa3b0';
       ctx.font = 'bold 8px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -226,35 +394,59 @@ export class QuadrupoleVehicle {
   }
 
   _renderMagneticFlux(ctx) {
+    const [p1, p2, p3, p4] = this.poles;
+    const alignOffset = Math.sin(this.fieldAngle) * 18;
+
     ctx.save();
-    const alpha = 0.28 + 0.2 * Math.sin(this.time * 6 * this.fluxBoost);
+    const alpha = 0.3 + 0.22 * Math.sin(this.time * 6 * this.fluxBoost);
     ctx.strokeStyle = `rgba(120, 235, 255, ${alpha.toFixed(2)})`;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.lineDashOffset = -this.time * 28 * this.fluxBoost;
 
-    // Top arc between upper poles
-    ctx.beginPath();
-    ctx.moveTo(-42, -26);
-    ctx.quadraticCurveTo(0, -44 - Math.sin(this.time * 4) * 4, 42, -26);
-    ctx.stroke();
+    // Top arc (1 <-> 2)
+    if (p1.active && p2.active) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(alignOffset, -46 - Math.sin(this.time * 4) * 4, p2.x, p2.y);
+      ctx.stroke();
+    }
 
-    // Side arcs
-    ctx.beginPath();
-    ctx.moveTo(-42, -26);
-    ctx.quadraticCurveTo(-56, -12, -46, 2);
-    ctx.stroke();
+    // Left arc (1 <-> 3)
+    if (p1.active && p3.active) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(-58 + alignOffset * 0.4, -12, p3.x, p3.y);
+      ctx.stroke();
+    }
 
-    ctx.beginPath();
-    ctx.moveTo(42, -26);
-    ctx.quadraticCurveTo(56, -12, 46, 2);
-    ctx.stroke();
+    // Right arc (2 <-> 4)
+    if (p2.active && p4.active) {
+      ctx.beginPath();
+      ctx.moveTo(p2.x, p2.y);
+      ctx.quadraticCurveTo(58 + alignOffset * 0.4, -12, p4.x, p4.y);
+      ctx.stroke();
+    }
+
+    // Diagonal cross-flux when diagonal pairs are active
+    if (p1.active && p4.active && (!p2.active || !p3.active)) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(alignOffset, -12, p4.x, p4.y);
+      ctx.stroke();
+    }
+
+    if (p2.active && p3.active && (!p1.active || !p4.active)) {
+      ctx.beginPath();
+      ctx.moveTo(p2.x, p2.y);
+      ctx.quadraticCurveTo(alignOffset, -12, p3.x, p3.y);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
 
   _renderRotorSprite(ctx) {
-    // Animated propulsion turbine at the rear
     const rx = -this.facing * 62;
     const ry = -6;
     const spin = this.time * (8 + Math.abs(this.vx) * 0.08);
@@ -262,13 +454,11 @@ export class QuadrupoleVehicle {
     ctx.save();
     ctx.translate(rx, ry);
 
-    // Housing
     ctx.fillStyle = '#243442';
     ctx.beginPath();
     ctx.arc(0, 0, 9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotating blades
     ctx.rotate(spin);
     ctx.strokeStyle = '#9fd8f0';
     ctx.lineWidth = 2.2;
@@ -291,19 +481,16 @@ export class QuadrupoleVehicle {
     ctx.save();
     ctx.translate(gx, gy);
 
-    // Outer brass bezel
     ctx.fillStyle = '#c89b3c';
     ctx.beginPath();
     ctx.arc(0, 0, radius + 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Gauge face
     ctx.fillStyle = '#0c1a26';
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pressure arc zones (green -> amber -> red)
     const startAngle = Math.PI * 0.75;
     const endAngle = Math.PI * 2.25;
     const totalSpan = endAngle - startAngle;
@@ -324,7 +511,6 @@ export class QuadrupoleVehicle {
     ctx.arc(0, 0, radius - 3, startAngle + totalSpan * 0.82, endAngle);
     ctx.stroke();
 
-    // Needle
     const needleAngle = startAngle + this.pressure * totalSpan;
     ctx.save();
     ctx.rotate(needleAngle);
@@ -336,12 +522,24 @@ export class QuadrupoleVehicle {
     ctx.stroke();
     ctx.restore();
 
-    // Center cap
     ctx.fillStyle = '#e6f2f8';
     ctx.beginPath();
     ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  _renderFeedbackBanner(ctx) {
+    if (this.feedbackTimer <= 0 || !this.feedbackText) return;
+    const alpha = Math.min(1, this.feedbackTimer * 1.5);
+
+    ctx.save();
+    ctx.fillStyle = `rgba(215, 243, 255, ${alpha.toFixed(2)})`;
+    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(this.feedbackText, 0, -64);
     ctx.restore();
   }
 }

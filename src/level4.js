@@ -38,8 +38,9 @@ export class Level4Apex {
         yOffset: -24,
         ions: this._createApexIons(-140, 220),
         obstacles: [
-          { x: -220, baseX: -220, width: 46, height: 34, vx: 44, range: 110, calveTimer: 3.0, isChunk: false },
-          { x: 170, baseX: 170, width: 50, height: 36, vx: -46, range: 115, calveTimer: 4.2, isChunk: false },
+          { x: -240, baseX: -240, width: 44, height: 32, vx: 46, range: 95, calveTimer: 2.8, pattern: 'patrol', isChunk: false },
+          { x: 20, baseX: 20, width: 42, height: 30, vx: -38, range: 85, calveTimer: 4.5, pattern: 'sine', isChunk: false },
+          { x: 210, baseX: 210, width: 48, height: 36, vx: -48, range: 105, calveTimer: 3.6, pattern: 'surge', isChunk: false },
         ],
       },
       {
@@ -47,8 +48,9 @@ export class Level4Apex {
         yOffset: 24,
         ions: this._createApexIons(-80, 280),
         obstacles: [
-          { x: -100, baseX: -100, width: 48, height: 34, vx: -42, range: 110, calveTimer: 3.4, isChunk: false },
-          { x: 320, baseX: 320, width: 52, height: 38, vx: 46, range: 115, calveTimer: 4.8, isChunk: false },
+          { x: -130, baseX: -130, width: 46, height: 34, vx: -44, range: 95, calveTimer: 3.2, pattern: 'sine', isChunk: false },
+          { x: 110, baseX: 110, width: 44, height: 32, vx: 40, range: 90, calveTimer: 5.0, pattern: 'surge', isChunk: false },
+          { x: 330, baseX: 330, width: 50, height: 38, vx: 46, range: 105, calveTimer: 4.0, pattern: 'patrol', isChunk: false },
         ],
       },
     ];
@@ -159,14 +161,27 @@ export class Level4Apex {
     for (const lane of this.lanes) {
       for (let i = lane.obstacles.length - 1; i >= 0; i--) {
         const obs = lane.obstacles[i];
-        obs.x += obs.vx * dt;
         if (obs.isChunk) {
+          obs.x += obs.vx * dt;
           obs.life -= dt;
           if (obs.life <= 0) lane.obstacles.splice(i, 1);
         } else {
-          if (obs.x > obs.baseX + obs.range || obs.x < obs.baseX - obs.range) {
-            obs.vx = -obs.vx;
-            obs.x = Math.max(obs.baseX - obs.range, Math.min(obs.baseX + obs.range, obs.x));
+          // Varied movement patterns: patrol, sine, surge
+          if (obs.pattern === 'sine') {
+            obs.x = obs.baseX + Math.sin(this.time * 1.4 + obs.baseX) * obs.range;
+          } else if (obs.pattern === 'surge') {
+            const burst = 0.6 + 0.8 * Math.abs(Math.sin(this.time * 2.2));
+            obs.x += obs.vx * burst * dt;
+            if (obs.x > obs.baseX + obs.range || obs.x < obs.baseX - obs.range) {
+              obs.vx = -obs.vx;
+              obs.x = Math.max(obs.baseX - obs.range, Math.min(obs.baseX + obs.range, obs.x));
+            }
+          } else {
+            obs.x += obs.vx * dt;
+            if (obs.x > obs.baseX + obs.range || obs.x < obs.baseX - obs.range) {
+              obs.vx = -obs.vx;
+              obs.x = Math.max(obs.baseX - obs.range, Math.min(obs.baseX + obs.range, obs.x));
+            }
           }
           obs.calveTimer -= dt;
           if (obs.calveTimer <= 0) {
@@ -271,6 +286,7 @@ export class Level4Apex {
         ctx.stroke();
       }
 
+      const isAboutToCalve = !obs.isChunk && obs.calveTimer < 1.2;
       ctx.fillStyle = obs.isChunk ? '#9ad7f5' : '#cceeff';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.2;
@@ -282,6 +298,16 @@ export class Level4Apex {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      if (isAboutToCalve) {
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, laneY - h * 0.85);
+        ctx.lineTo(sx - 4, laneY - h * 0.4);
+        ctx.lineTo(sx + 4, laneY);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

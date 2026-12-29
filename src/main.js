@@ -1,5 +1,7 @@
 import { GameEngine } from './engine.js';
 import { FjordEnvironment } from './environment.js';
+import { QuadrupoleVehicle } from './vehicle.js';
+import { IonSystem } from './ions.js';
 import { soundFX } from './audio.js';
 
 const canvas = document.getElementById('gameCanvas');
@@ -50,6 +52,8 @@ function renderLevelGrid() {
 function startLevel(lvl) {
   fjord.currentLevel = lvl;
   fjord.cameraX = 0;
+  fjord.vehicle = new QuadrupoleVehicle(0);
+  fjord.ions = new IonSystem();
   fjord.level1.reset();
   fjord.level2.reset();
   fjord.level3.reset();

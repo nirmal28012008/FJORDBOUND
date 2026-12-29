@@ -75,15 +75,9 @@ export class TwoLaneLevel {
     const targetY = this.lanes[this.activeLane].yOffset;
     this.laneOffsetY += (targetY - this.laneOffsetY) * Math.min(8 * dt, 1);
 
-    // Update both lanes' ion systems
+    // Update both lanes' ion systems independently; only active lane focuses into its tube
     for (let i = 0; i < this.lanes.length; i++) {
-      const lane = this.lanes[i];
-      if (i === this.activeLane) {
-        lane.ions.update(dt, vehicle);
-      } else {
-        // Passive drift when not in this lane
-        lane.ions.time += dt;
-      }
+      this.lanes[i].ions.update(dt, vehicle, i === this.activeLane);
     }
 
     // Victory when both lanes reach their independent targets
@@ -106,14 +100,17 @@ export class TwoLaneLevel {
       this.overpressureTimer = Math.max(0, this.overpressureTimer - dt * 1.5);
     }
 
-    // Lane-specific obstacle collision (only in active lane)
-    const currentLane = this.lanes[this.activeLane];
-    for (const obs of currentLane.obstacles) {
-      const hitDist = obs.width * 0.45 + 46;
-      if (Math.abs(vehicle.x - obs.x) < hitDist) {
-        this.state = 'failed';
-        this.failReason = `${currentLane.name} OBSTACLE — Switch lanes (S / ↓ / Tab) to avoid!`;
-        return null;
+    // Accurate 2D lane-obstacle collision using vehicle's current laneOffsetY
+    for (const lane of this.lanes) {
+      if (Math.abs(this.laneOffsetY - lane.yOffset) < 24) {
+        for (const obs of lane.obstacles) {
+          const hitDistX = obs.width * 0.42 + 44;
+          if (Math.abs(vehicle.x - obs.x) < hitDistX) {
+            this.state = 'failed';
+            this.failReason = `${lane.name} OBSTACLE — Switch lanes (S / ↓ / Tab) to avoid!`;
+            return null;
+          }
+        }
       }
     }
 
@@ -134,12 +131,12 @@ export class TwoLaneLevel {
     ctx.stroke();
     ctx.restore();
 
-    // Render each lane's obstacles and winding tube + ions
+    // Render each lane's obstacles and winding tube + ions (without overlapping single counter)
     for (let i = 0; i < this.lanes.length; i++) {
       const lane = this.lanes[i];
       const laneY = baseY + lane.yOffset;
       this._renderObstacles(ctx, offsetX, laneY, lane.obstacles);
-      lane.ions.render(ctx, width, laneY, cameraX, vehicle);
+      lane.ions.render(ctx, width, laneY, cameraX, vehicle, false);
     }
 
     this._renderHUD(ctx, width);
@@ -179,25 +176,42 @@ export class TwoLaneLevel {
     ctx.save();
     const boxW = Math.min(540, width - 40);
     const boxX = (width - boxW) / 2;
-    ctx.fillStyle = 'rgba(7, 19, 31, 0.75)';
-    ctx.fillRect(boxX, 14, boxW, 48);
+    ctx.fillStyle = 'rgba(7, 19, 31, 0.78)';
+    ctx.fillRect(boxX, 14, boxW, 56);
     ctx.strokeStyle = 'rgba(130, 220, 255, 0.35)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(boxX, 14, boxW, 48);
+    ctx.strokeRect(boxX, 14, boxW, 56);
 
     ctx.fillStyle = '#4ef5c8';
     ctx.font = '700 11px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('LEVEL 2 — TWO-LANE FJORD (Press S / ↓ / Tab to switch lanes)', width / 2, 28);
+    ctx.fillText('LEVEL 2 — TWO-LANE FJORD (S / ↓ / Tab to switch lanes)', width / 2, 28);
 
-    ctx.fillStyle = '#e6f2f8';
-    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-    ctx.fillText(
-      `Upper Lane: ${uCount}/${this.targetPerLane}   |   Lower Lane: ${lCount}/${this.targetPerLane}   |   Active: ${this.lanes[this.activeLane].name}`,
-      width / 2,
-      48
-    );
+    // Separate progress indicators for Upper and Lower targets
+    const barW = 140;
+    const uX = width / 2 - barW - 20;
+    const lX = width / 2 + 20;
+    const barY = 50;
+
+    this._renderTargetBar(ctx, uX, barY, barW, 'UPPER', uCount, this.targetPerLane, this.activeLane === 0);
+    this._renderTargetBar(ctx, lX, barY, barW, 'LOWER', lCount, this.targetPerLane, this.activeLane === 1);
+
     ctx.restore();
+  }
+
+  _renderTargetBar(ctx, x, y, w, label, count, target, isActive) {
+    const ratio = Math.min(1, count / target);
+    const done = count >= target;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = done ? '#4ef5c8' : isActive ? '#ffffff' : 'rgba(215, 243, 255, 0.7)';
+    ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`${label}: ${count}/${target}${done ? ' ✓' : ''}`, x, y - 5);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(x, y, w, 6);
+    ctx.fillStyle = done ? '#4ef5c8' : '#5ef2ff';
+    ctx.fillRect(x, y, w * ratio, 6);
   }
 
   _renderOverpressureWarning(ctx, width) {

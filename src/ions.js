@@ -53,7 +53,7 @@ export class IonSystem {
     };
   }
 
-  update(dt, vehicle) {
+  update(dt, vehicle, canFocus = true) {
     this.time += dt;
 
     const intake = this.tubePoints[0];
@@ -64,7 +64,7 @@ export class IonSystem {
     const dyToIntake = intake.y - (-20);
     const angleToIntake = Math.atan2(dxToIntake, -dyToIntake);
     const alignmentDiff = Math.abs(vehicle.fieldAngle - Math.max(-Math.PI / 4, Math.min(Math.PI / 4, angleToIntake * 0.5)));
-    const isAligned = activePoles.length >= 2 && alignmentDiff < 0.35 && Math.abs(dxToIntake) < 380;
+    const isAligned = canFocus && activePoles.length >= 2 && alignmentDiff < 0.35 && Math.abs(dxToIntake) < 380;
 
     for (let i = 0; i < this.ions.length; i++) {
       const ion = this.ions[i];
@@ -146,7 +146,7 @@ export class IonSystem {
     this._isAligned = isAligned;
   }
 
-  render(ctx, width, baseY, cameraX, vehicle) {
+  render(ctx, width, baseY, cameraX, vehicle, showCounter = true) {
     const offsetX = width * 0.5 - cameraX;
 
     this._renderWindingTube(ctx, offsetX, baseY);
@@ -154,7 +154,9 @@ export class IonSystem {
       this._renderFocusBeam(ctx, offsetX, baseY, vehicle);
     }
     this._renderIons(ctx, offsetX, baseY);
-    this._renderCounter(ctx, width);
+    if (showCounter) {
+      this._renderCounter(ctx, width);
+    }
   }
 
   _renderWindingTube(ctx, offsetX, baseY) {

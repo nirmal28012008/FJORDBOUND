@@ -20,9 +20,10 @@ export class FjordEnvironment {
     this.level2 = new TwoLaneLevel();
     this.level3 = new Level3Gauntlet();
     this.level4 = new Level4Apex();
-    this.currentLevel = 1; // 1 = Tutorial, 2 = Two-Lane, 3 = Gauntlet, 4 = Apex Fjord
+    this.currentLevel = 1; // 1..5
     this.level3Unlocked = false;
     this.level4Unlocked = false;
+    this.level5Unlocked = false;
 
     this.width = 1280;
     this.height = 720;
@@ -86,7 +87,7 @@ export class FjordEnvironment {
 
     // Press L to cycle through unlocked levels
     if (engine.wasKeyPressed('KeyL')) {
-      const maxLevel = this.level4Unlocked ? 4 : this.level3Unlocked ? 3 : 2;
+      const maxLevel = this.level5Unlocked ? 5 : this.level4Unlocked ? 4 : this.level3Unlocked ? 3 : 2;
       this.currentLevel = (this.currentLevel % maxLevel) + 1;
       this.cameraX = 0;
       this.vehicle = new QuadrupoleVehicle(0);
@@ -157,8 +158,16 @@ export class FjordEnvironment {
         this.vehicle.update(dt, engine, activeInstability, timePressure);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
-    } else {
+    } else if (this.currentLevel === 4) {
       const action = this.level4.update(dt, engine, this.vehicle);
+      if (action === 'next_level') {
+        this.level5Unlocked = true;
+        this.currentLevel = 5;
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        this.ions = new IonSystem();
+        return;
+      }
       if (action === 'restart') {
         this.cameraX = 0;
         this.vehicle = new QuadrupoleVehicle(0);
@@ -175,6 +184,11 @@ export class FjordEnvironment {
         this.vehicle.update(dt, engine, activeInstability, timePressure);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
+    } else {
+      // Level 5 (Unlocked)
+      this.vehicle.update(dt, engine, this.ions.instability);
+      this.ions.update(dt, this.vehicle);
+      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
     }
 
     // Update snowflakes
@@ -229,9 +243,18 @@ export class FjordEnvironment {
     } else if (this.currentLevel === 3) {
       this.level3.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level3.laneOffsetY);
-    } else {
+    } else if (this.currentLevel === 4) {
       this.level4.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level4.laneOffsetY);
+    } else {
+      this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
+      ctx.save();
+      ctx.fillStyle = '#4ef5c8';
+      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LEVEL 5 UNLOCKED — MAELSTROM CORE', w / 2, 24);
+      ctx.restore();
     }
 
     this._renderSnow(ctx, w, h);

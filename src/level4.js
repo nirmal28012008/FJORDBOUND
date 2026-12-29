@@ -9,12 +9,13 @@ import { soundFX } from './audio.js';
  */
 export class Level4Apex {
   constructor() {
-    this.targetPerLane = 5;
+    this.targetPerLane = 4; // per stage (2 stages = 8 total per channel)
     this.totalTime = 45.0;
     this.reset();
   }
 
   reset() {
+    this.stage = 1; // 1 = Apex Approach, 2 = Cryo-Magnetic Maelstrom
     this.state = 'playing';
     this.failReason = '';
     this.overpressureTimer = 0;
@@ -84,6 +85,9 @@ export class Level4Apex {
   update(dt, engine, vehicle) {
     this.time += dt;
     if (this.state !== 'playing') {
+      if (this.state === 'victory' && (engine.wasKeyPressed('KeyN') || engine.wasKeyPressed('Enter'))) {
+        return 'next_level';
+      }
       if (engine.wasKeyPressed('Enter') || engine.wasKeyPressed('KeyR')) {
         return 'restart';
       }
@@ -140,8 +144,17 @@ export class Level4Apex {
       this.lanes[0].ions.deliveredCount >= this.targetPerLane &&
       this.lanes[1].ions.deliveredCount >= this.targetPerLane
     ) {
-      this.state = 'victory';
-      return null;
+      if (this.stage === 1) {
+        this.stage = 2;
+        this.timeRemaining = Math.min(this.totalTime, this.timeRemaining + 22.0);
+        this.lanes[0].ions.deliveredCount = 0;
+        this.lanes[1].ions.deliveredCount = 0;
+        for (const b of this.barriers) b.vy *= 1.3;
+        soundFX.playIonFocus();
+      } else {
+        this.state = 'victory';
+        return null;
+      }
     }
 
     if (vehicle.isCritical) {
@@ -368,7 +381,7 @@ export class Level4Apex {
     ctx.font = '700 11px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `LEVEL 4 — APEX FJORD  |  TIME: ${Math.ceil(this.timeRemaining)}s  |  WIND: ${windDir}`,
+      `LEVEL 4 (STAGE ${this.stage}/2)  |  TIME: ${Math.ceil(this.timeRemaining)}s  |  WIND: ${windDir}`,
       width / 2,
       28
     );
@@ -396,11 +409,19 @@ export class Level4Apex {
 
     ctx.fillStyle = '#e6f2f8';
     ctx.font = '500 14px system-ui, -apple-system, sans-serif';
-    ctx.fillText(isWin ? 'You mastered all 4 levels of Fjordbound!' : this.failReason, width / 2, height / 2 + 10);
+    ctx.fillText(
+      isWin ? 'Apex Fjord conquered! LEVEL 5 UNLOCKED!' : this.failReason,
+      width / 2,
+      height / 2 + 10
+    );
 
     ctx.fillStyle = 'rgba(215, 243, 255, 0.8)';
     ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Press R or Enter for Instant Restart', width / 2, height / 2 + 44);
+    ctx.fillText(
+      isWin ? 'Press N or Enter for Level 5  •  Press R to Restart' : 'Press R or Enter for Instant Restart',
+      width / 2,
+      height / 2 + 44
+    );
     ctx.restore();
   }
 }

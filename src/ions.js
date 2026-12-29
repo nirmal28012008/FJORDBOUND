@@ -8,6 +8,8 @@ export class IonSystem {
     this.time = 0;
     this.deliveredCount = 0;
     this.instability = 0;
+    this.requireAllFourPoles = false;
+    this.interferenceZones = [];
 
     // Winding tube geometry in world coordinates relative to origin
     this.tubePoints = [
@@ -65,7 +67,21 @@ export class IonSystem {
     const dyToIntake = intake.y - (-20);
     const angleToIntake = Math.atan2(dxToIntake, -dyToIntake);
     const alignmentDiff = Math.abs(vehicle.fieldAngle - Math.max(-Math.PI / 4, Math.min(Math.PI / 4, angleToIntake * 0.5)));
-    const isAligned = canFocus && activePoles.length >= 2 && alignmentDiff < 0.35 && Math.abs(dxToIntake) < 380;
+
+    const inInterference = this.interferenceZones.some(
+      (z) => Math.abs(vehicle.x - z.x) < z.radius
+    );
+    const minPoles = this.requireAllFourPoles || inInterference ? 4 : 2;
+    const maxAlignDiff = this.requireAllFourPoles || inInterference ? 0.18 : 0.35;
+
+    this._inInterference = inInterference;
+    this._needsPrecision = (activePoles.length < minPoles || alignmentDiff >= maxAlignDiff) && Math.abs(dxToIntake) < 380;
+
+    const isAligned =
+      canFocus &&
+      activePoles.length >= minPoles &&
+      alignmentDiff < maxAlignDiff &&
+      Math.abs(dxToIntake) < 380;
 
     for (let i = 0; i < this.ions.length; i++) {
       const ion = this.ions[i];
@@ -88,6 +104,18 @@ export class IonSystem {
       // Ambient drift
       ion.vx += Math.sin(this.time * 1.3 + ion.phase) * 8 * dt;
       ion.vy += Math.cos(this.time * 1.1 + ion.phase) * 6 * dt;
+
+      // Magnetic interference zone disturbance
+      for (const z of this.interferenceZones) {
+        const zdx = ion.x - z.x;
+        const zdy = ion.y - (-80);
+        const zDist = Math.hypot(zdx, zdy);
+        if (zDist < z.radius) {
+          const swirl = (1 - zDist / z.radius) * 260;
+          ion.vx += Math.cos(this.time * 7 + ion.phase) * swirl * dt;
+          ion.vy += Math.sin(this.time * 8 + ion.phase) * swirl * dt;
+        }
+      }
 
       // Magnetic attraction & repulsion from each active pole
       for (const pole of activePoles) {
@@ -161,6 +189,7 @@ export class IonSystem {
   render(ctx, width, baseY, cameraX, vehicle, showCounter = true) {
     const offsetX = width * 0.5 - cameraX;
 
+    this._renderInterferenceZones(ctx, offsetX, baseY);
     this._renderWindingTube(ctx, offsetX, baseY);
     if (this._isAligned) {
       this._renderFocusBeam(ctx, offsetX, baseY, vehicle);
@@ -169,6 +198,33 @@ export class IonSystem {
     if (showCounter) {
       this._renderCounter(ctx, width);
     }
+  }
+
+  _renderInterferenceZones(ctx, offsetX, baseY) {
+    if (!this.interferenceZones.length) return;
+    ctx.save();
+    for (const z of this.interferenceZones) {
+      const sx = offsetX + z.x;
+      const sy = baseY - 80;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+
+      const grad = ctx.createRadialGradient(sx, sy, 8, sx, sy, z.radius);
+      grad.addColorStop(0, `rgba(192, 108, 255, ${(0.22 + pulse * 0.12).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(192, 108, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(216, 150, 255, ${(0.35 + pulse * 0.25).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = this.time * 30;
+      ctx.beginPath();
+      ctx.arc(sx, sy, z.radius * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _renderWindingTube(ctx, offsetX, baseY) {

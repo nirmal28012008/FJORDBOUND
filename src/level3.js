@@ -46,6 +46,11 @@ export class Level3Gauntlet {
 
   _createComplexIons(startX, endX) {
     const sys = new IonSystem();
+    sys.requireAllFourPoles = true;
+    sys.interferenceZones = [
+      { x: startX + 70, radius: 95 },
+      { x: endX - 60, radius: 90 },
+    ];
     const span = endX - startX;
     // Complex 6-point winding tube
     sys.tubePoints = [
@@ -201,6 +206,20 @@ export class Level3Gauntlet {
     }
 
     this._renderHUD(ctx, width);
+
+    const activeIons = this.lanes[this.activeLane].ions;
+    if ((activeIons._inInterference || activeIons._needsPrecision) && this.state === 'playing') {
+      ctx.save();
+      ctx.fillStyle = '#e879f9';
+      ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        'INTERFERENCE ZONE — ALL 4 POLES & PRECISE ALIGNMENT REQUIRED!',
+        width / 2,
+        104
+      );
+      ctx.restore();
+    }
 
     if (this.overpressureTimer > 0.05 && this.state === 'playing') {
       this._renderOverpressureWarning(ctx, width);

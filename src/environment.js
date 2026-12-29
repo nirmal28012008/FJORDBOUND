@@ -168,7 +168,10 @@ export class FjordEnvironment {
 
       if (this.level4.state === 'playing') {
         const activeInstability = this.level4.lanes[this.level4.activeLane].ions.instability;
-        const timePressure = (1 - this.level4.timeRemaining / this.level4.totalTime) * 0.3;
+        const baseTimePressure = (1 - this.level4.timeRemaining / this.level4.totalTime) * 0.3;
+        const fluctuation = Math.sin(this.level4.time * 5.2) * 0.08 + Math.cos(this.level4.time * 8.1) * 0.05;
+        const decayPressure = this.level4.focusDecayTimer > 6.0 ? 0.14 : 0;
+        const timePressure = baseTimePressure + fluctuation + decayPressure;
         this.vehicle.update(dt, engine, activeInstability, timePressure);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }

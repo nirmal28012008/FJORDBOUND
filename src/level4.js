@@ -26,6 +26,8 @@ export class Level4Apex {
     this.laneOffsetY = -24; // dangerous narrow passage spacing
     this.time = 0;
     this.windForce = 0;
+    this.focusDecayTimer = 0;
+    this._lastTotalDelivered = 0;
 
     this.barriers = [
       { x: 10, yOffset: -24, vy: 42, width: 20, height: 38 },
@@ -88,9 +90,22 @@ export class Level4Apex {
       return null;
     }
 
-    // Stronger environmental disturbance: arctic wind gusts
+    // Stronger environmental disturbance: arctic wind gusts + unstable magnetic field drift
     this.windForce = Math.sin(this.time * 0.9) * 38;
     vehicle.vx += this.windForce * dt;
+    vehicle.targetFieldAngle = Math.max(
+      -Math.PI / 4,
+      Math.min(Math.PI / 4, vehicle.targetFieldAngle + Math.sin(this.time * 3.1) * 0.16 * dt)
+    );
+
+    // Track continuous ion focusing
+    const totalDelivered = this.lanes[0].ions.deliveredCount + this.lanes[1].ions.deliveredCount;
+    if (totalDelivered > this._lastTotalDelivered) {
+      this._lastTotalDelivered = totalDelivered;
+      this.focusDecayTimer = 0;
+    } else {
+      this.focusDecayTimer += dt;
+    }
 
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
     if (this.timeRemaining < 10 && this.timeRemaining > 0) {
@@ -264,6 +279,30 @@ export class Level4Apex {
     }
 
     this._renderHUD(ctx, width);
+
+    if (this.overpressureTimer > 0.05 && this.state === 'playing') {
+      const ratio = Math.min(1, this.overpressureTimer / this.maxOverpressureTime);
+      ctx.save();
+      ctx.fillStyle = 'rgba(248, 113, 113, 0.95)';
+      ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CRITICAL REDLINE — RELEASE BOOST!', width / 2, 82);
+      const barW = 180;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect((width - barW) / 2, 88, barW, 6);
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect((width - barW) / 2, 88, barW * ratio, 6);
+      ctx.restore();
+    }
+
+    if (this.focusDecayTimer > 6.0 && this.state === 'playing') {
+      ctx.save();
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CONTINUOUS FOCUSING REQUIRED — PRESSURE SURGING!', width / 2, 108);
+      ctx.restore();
+    }
 
     if (this.state !== 'playing') {
       this._renderEndOverlay(ctx, width, height);

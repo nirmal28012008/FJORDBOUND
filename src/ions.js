@@ -7,6 +7,7 @@ export class IonSystem {
   constructor() {
     this.time = 0;
     this.deliveredCount = 0;
+    this.instability = 0;
 
     // Winding tube geometry in world coordinates relative to origin
     this.tubePoints = [
@@ -144,6 +145,17 @@ export class IonSystem {
     }
 
     this._isAligned = isAligned;
+
+    // Compute ion instability (0..1) from high-velocity uncaptured ions near vehicle
+    let agitated = 0;
+    for (const ion of this.ions) {
+      if (!ion.inTube && Math.abs(ion.x - vehicle.x) < 260) {
+        const spd = Math.hypot(ion.vx, ion.vy);
+        if (spd > 65) agitated += 1;
+      }
+    }
+    const targetInstability = Math.min(1, agitated / 8);
+    this.instability += (targetInstability - this.instability) * Math.min(4 * dt, 1);
   }
 
   render(ctx, width, baseY, cameraX, vehicle, showCounter = true) {

@@ -100,7 +100,7 @@ export class FjordEnvironment {
       }
 
       if (this.level1.state === 'playing') {
-        this.vehicle.update(dt, engine);
+        this.vehicle.update(dt, engine, this.ions.instability);
         this.ions.update(dt, this.vehicle);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
@@ -114,7 +114,8 @@ export class FjordEnvironment {
       }
 
       if (this.level2.state === 'playing') {
-        this.vehicle.update(dt, engine);
+        const activeInstability = this.level2.lanes[this.level2.activeLane].ions.instability;
+        this.vehicle.update(dt, engine, activeInstability);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
     }

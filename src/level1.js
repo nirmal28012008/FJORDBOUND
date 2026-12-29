@@ -36,8 +36,13 @@ export class Level1Tutorial {
       return null;
     }
 
-    // 2. Pressure management: sustained red-zone pressure (> 0.85) causes overload
-    if (vehicle.pressure > 0.85) {
+    // 2. Pressure management: immediate limit exceedance or sustained red-zone (> 0.85)
+    if (vehicle.isCritical) {
+      this.state = 'failed';
+      this.failReason = 'PRESSURE LIMIT EXCEEDED — Stabilize alignment and release boost!';
+      return null;
+    }
+    if (vehicle.isRedline) {
       this.overpressureTimer += dt;
       if (this.overpressureTimer >= this.maxOverpressureTime) {
         this.state = 'failed';

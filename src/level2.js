@@ -88,8 +88,13 @@ export class TwoLaneLevel {
       return null;
     }
 
-    // Pressure management
-    if (vehicle.pressure > 0.85) {
+    // Pressure management: immediate limit exceedance or sustained redline
+    if (vehicle.isCritical) {
+      this.state = 'failed';
+      this.failReason = 'PRESSURE LIMIT EXCEEDED — Stabilize alignment and release boost!';
+      return null;
+    }
+    if (vehicle.isRedline) {
       this.overpressureTimer += dt;
       if (this.overpressureTimer >= this.maxOverpressureTime) {
         this.state = 'failed';

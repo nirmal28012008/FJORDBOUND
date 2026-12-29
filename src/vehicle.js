@@ -75,7 +75,7 @@ export class QuadrupoleVehicle {
     this._showFeedback(`Pattern: ${p.name}`);
   }
 
-  update(dt, engine) {
+  update(dt, engine, ionInstability = 0) {
     this.time += dt;
 
     if (this.feedbackTimer > 0) {
@@ -184,10 +184,25 @@ export class QuadrupoleVehicle {
     this.vx = Math.max(-effectiveMax, Math.min(effectiveMax, this.vx));
     this.x += this.vx * dt;
 
-    // Pressure gauge responds to speed, active poles, and magnetic boost
+    // Dynamic pressure based on speed, magnetic alignment, pole imbalance, ion instability, and boost
     const speedRatio = Math.min(Math.abs(this.vx) / 260, 1);
-    this.targetPressure = 0.12 + poleFactor * 0.18 + speedRatio * 0.48 + (boosting ? 0.2 : 0);
+    const alignmentStress = (Math.abs(this.fieldAngle) / (Math.PI / 4)) * 0.22;
+    const imbalanceStress = activeCount % 2 !== 0 ? 0.12 : 0;
+    const instabilityStress = ionInstability * 0.28;
+
+    this.targetPressure = Math.min(
+      1.05,
+      0.1 +
+        poleFactor * 0.12 +
+        speedRatio * 0.34 +
+        alignmentStress +
+        imbalanceStress +
+        instabilityStress +
+        (boosting ? 0.22 : 0)
+    );
     this.pressure += (this.targetPressure - this.pressure) * Math.min(5 * dt, 1);
+    this.isRedline = this.pressure > 0.85;
+    this.isCritical = this.pressure >= 1.0;
 
     // Emit ice-spray particles when moving
     if (Math.abs(this.vx) > 25 && Math.random() < 0.65) {
@@ -481,7 +496,16 @@ export class QuadrupoleVehicle {
     ctx.save();
     ctx.translate(gx, gy);
 
-    ctx.fillStyle = '#c89b3c';
+    // Critical redline pulsing glow around bezel
+    if (this.pressure > 0.85) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 14);
+      ctx.fillStyle = `rgba(248, 113, 113, ${(0.35 + pulse * 0.4).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = this.pressure > 0.85 ? '#ef4444' : '#c89b3c';
     ctx.beginPath();
     ctx.arc(0, 0, radius + 2.5, 0, Math.PI * 2);
     ctx.fill();
@@ -511,7 +535,9 @@ export class QuadrupoleVehicle {
     ctx.arc(0, 0, radius - 3, startAngle + totalSpan * 0.82, endAngle);
     ctx.stroke();
 
-    const needleAngle = startAngle + this.pressure * totalSpan;
+    const clampedPressure = Math.min(1, Math.max(0, this.pressure));
+    const jitter = this.pressure > 0.78 ? Math.sin(this.time * 38) * 0.06 : 0;
+    const needleAngle = startAngle + clampedPressure * totalSpan + jitter;
     ctx.save();
     ctx.rotate(needleAngle);
     ctx.strokeStyle = '#ff6b6b';

@@ -8,12 +8,13 @@ import { soundFX } from './audio.js';
  */
 export class Level5Maelstrom {
   constructor() {
-    this.targetPerLane = 5;
+    this.targetPerLane = 3; // per stage (3 stages total)
     this.totalTime = 40.0;
     this.reset();
   }
 
   reset() {
+    this.stage = 1; // 1 = Approach, 2 = Surge, 3 = Massive Iceberg Finale
     this.state = 'playing';
     this.failReason = '';
     this.overpressureTimer = 0;
@@ -25,6 +26,9 @@ export class Level5Maelstrom {
     this.laneOffsetY = -22; // ultra-narrow channels
     this.time = 0;
     this.windForce = 0;
+
+    // Massive moving iceberg (activates in Stage 3 finale)
+    this.massiveBerg = { x: 320, baseX: 80, range: 260, width: 108, height: 72, vx: -56, active: false };
 
     this.barriers = [
       { x: -30, yOffset: -22, vy: 46, width: 20, height: 36 },
@@ -131,8 +135,23 @@ export class Level5Maelstrom {
       this.lanes[0].ions.deliveredCount >= this.targetPerLane &&
       this.lanes[1].ions.deliveredCount >= this.targetPerLane
     ) {
-      this.state = 'victory';
-      return null;
+      if (this.stage < 3) {
+        this.stage += 1;
+        this.timeRemaining = Math.min(this.totalTime, this.timeRemaining + 18.0);
+        this.lanes[0].ions.deliveredCount = 0;
+        this.lanes[1].ions.deliveredCount = 0;
+        for (const b of this.barriers) b.vy *= 1.2;
+        if (this.stage === 3) {
+          this.massiveBerg.active = true;
+          soundFX.playCollision();
+        } else {
+          soundFX.playIonFocus();
+        }
+      } else {
+        this.state = 'victory';
+        soundFX.playIonFocus();
+        return null;
+      }
     }
 
     if (vehicle.isCritical) {
@@ -213,6 +232,19 @@ export class Level5Maelstrom {
       }
     }
 
+    // Update massive moving iceberg in Stage 3
+    if (this.massiveBerg.active) {
+      const mb = this.massiveBerg;
+      mb.x += mb.vx * dt;
+      if (mb.x > mb.baseX + mb.range || mb.x < mb.baseX - mb.range) {
+        mb.vx = -mb.vx;
+        mb.x = Math.max(mb.baseX - mb.range, Math.min(mb.baseX + mb.range, mb.x));
+      }
+      if (Math.abs(vehicle.x - mb.x) < mb.width * 0.44 + 44 && vehicle.hitFlashTimer <= 0) {
+        vehicle.applyImpact(vehicle.x < mb.x ? -220 : 220, 0.45);
+      }
+    }
+
     if (vehicle.stability <= 0) {
       this.state = 'failed';
       this.failReason = 'STABILITY LOST — Shattered in the Maelstrom Core!';
@@ -264,6 +296,36 @@ export class Level5Maelstrom {
       ctx.strokeRect(sx - b.width / 2, sy - b.height / 2, b.width, b.height);
     }
     ctx.restore();
+
+    // Render massive moving iceberg in Stage 3 with dramatic aura
+    if (this.massiveBerg.active) {
+      const mb = this.massiveBerg;
+      const sx = offsetX + mb.x;
+      const hw = mb.width * 0.5;
+      const h = mb.height;
+
+      ctx.save();
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 8);
+      ctx.strokeStyle = `rgba(248, 113, 113, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, baseY - h * 0.25, hw + 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f5d0fe';
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - hw, baseY + 18);
+      ctx.lineTo(sx - hw * 0.55, baseY - h * 0.75);
+      ctx.lineTo(sx - hw * 0.1, baseY - h);
+      ctx.lineTo(sx + hw * 0.45, baseY - h * 0.8);
+      ctx.lineTo(sx + hw, baseY + 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (vehicle.hitFlashTimer > 0) {
       ctx.save();
@@ -341,7 +403,7 @@ export class Level5Maelstrom {
     ctx.font = '700 11px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `LEVEL 5 — MAELSTROM CORE  |  TIME: ${Math.ceil(this.timeRemaining)}s  |  WIND: ${windDir}`,
+      `LEVEL 5 (STAGE ${this.stage}/3)  |  TIME: ${Math.ceil(this.timeRemaining)}s  |  WIND: ${windDir}`,
       width / 2,
       28
     );

@@ -15,7 +15,8 @@ export class TwoLaneLevel {
     this.state = 'playing'; // 'playing' | 'victory' | 'failed'
     this.failReason = '';
     this.overpressureTimer = 0;
-    this.maxOverpressureTime = 2.5;
+    this.maxOverpressureTime = 1.8; // tighter pressure timing
+    this.timeRemaining = 45.0; // tighter level countdown timer
 
     // 0 = Upper Lane, 1 = Lower Lane
     this.activeLane = 0;
@@ -59,9 +60,20 @@ export class TwoLaneLevel {
   update(dt, engine, vehicle) {
     this.time += dt;
     if (this.state !== 'playing') {
+      if (this.state === 'victory' && (engine.wasKeyPressed('KeyN') || engine.wasKeyPressed('Enter'))) {
+        return 'next_level';
+      }
       if (engine.wasKeyPressed('Enter') || engine.wasKeyPressed('KeyR')) {
         return 'restart';
       }
+      return null;
+    }
+
+    // Tighter countdown timer
+    this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+    if (this.timeRemaining <= 0) {
+      this.state = 'failed';
+      this.failReason = 'TIME EXPIRED — Focus both lanes faster!';
       return null;
     }
 
@@ -250,10 +262,14 @@ export class TwoLaneLevel {
     ctx.lineWidth = 1;
     ctx.strokeRect(boxX, 14, boxW, 56);
 
-    ctx.fillStyle = '#4ef5c8';
+    ctx.fillStyle = this.timeRemaining < 10 ? '#ff6b6b' : '#4ef5c8';
     ctx.font = '700 11px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('LEVEL 2 — TWO-LANE FJORD (S / ↓ / Tab to switch lanes)', width / 2, 28);
+    ctx.fillText(
+      `LEVEL 2 — TWO-LANE FJORD  |  TIME: ${Math.ceil(this.timeRemaining)}s  (S / ↓ / Tab)`,
+      width / 2,
+      28
+    );
 
     // Separate progress indicators for Upper and Lower targets
     const barW = 140;
@@ -313,14 +329,18 @@ export class TwoLaneLevel {
     ctx.fillStyle = '#e6f2f8';
     ctx.font = '500 14px system-ui, -apple-system, sans-serif';
     ctx.fillText(
-      isWin ? 'Both fjord lanes focused!' : this.failReason,
+      isWin ? 'Both fjord lanes focused! LEVEL 3 UNLOCKED!' : this.failReason,
       width / 2,
       height / 2 + 10
     );
 
     ctx.fillStyle = 'rgba(215, 243, 255, 0.8)';
     ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Press R or Enter for Instant Restart', width / 2, height / 2 + 44);
+    ctx.fillText(
+      isWin ? 'Press N or Enter for Level 3  •  Press R to Restart' : 'Press R or Enter for Instant Restart',
+      width / 2,
+      height / 2 + 44
+    );
     ctx.restore();
   }
 }

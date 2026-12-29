@@ -16,7 +16,8 @@ export class FjordEnvironment {
     this.ions = new IonSystem();
     this.level1 = new Level1Tutorial();
     this.level2 = new TwoLaneLevel();
-    this.currentLevel = 1; // 1 = Tutorial, 2 = Two-Lane Fjord
+    this.currentLevel = 1; // 1 = Tutorial, 2 = Two-Lane Fjord, 3 = Unlocked Level 3
+    this.level3Unlocked = false;
 
     this.width = 1280;
     this.height = 720;
@@ -104,8 +105,15 @@ export class FjordEnvironment {
         this.ions.update(dt, this.vehicle);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
-    } else {
+    } else if (this.currentLevel === 2) {
       const action = this.level2.update(dt, engine, this.vehicle);
+      if (action === 'next_level') {
+        this.level3Unlocked = true;
+        this.currentLevel = 3;
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        return;
+      }
       if (action === 'restart') {
         this.cameraX = 0;
         this.vehicle = new QuadrupoleVehicle(0);
@@ -118,6 +126,11 @@ export class FjordEnvironment {
         this.vehicle.update(dt, engine, activeInstability);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
+    } else {
+      // Level 3 (Unlocked)
+      this.vehicle.update(dt, engine, this.ions.instability);
+      this.ions.update(dt, this.vehicle);
+      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
     }
 
     // Update snowflakes
@@ -166,9 +179,18 @@ export class FjordEnvironment {
       this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
       this.level1.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle, this.ions);
-    } else {
+    } else if (this.currentLevel === 2) {
       this.level2.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level2.laneOffsetY);
+    } else {
+      this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
+      ctx.save();
+      ctx.fillStyle = '#4ef5c8';
+      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LEVEL 3 UNLOCKED — FREEPLAY FJORD', w / 2, 24);
+      ctx.restore();
     }
 
     this._renderSnow(ctx, w, h);

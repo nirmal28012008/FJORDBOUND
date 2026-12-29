@@ -1,3 +1,5 @@
+import { soundFX } from './audio.js';
+
 /**
  * Drifting Ion Particles & Winding Transportation Tube
  * Implements magnetic attraction/repulsion from the vehicle's 4 poles
@@ -96,6 +98,7 @@ export class IonSystem {
 
         if (ion.tubeProgress >= 1) {
           this.deliveredCount += 1;
+          soundFX.playIonFocus();
           this.ions[i] = this._spawnIon(vehicle.x);
         }
         continue;

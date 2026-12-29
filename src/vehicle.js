@@ -1,3 +1,5 @@
+import { soundFX } from './audio.js';
+
 /**
  * Glacier-Floe Quadrupole Vehicle
  * Features a sculpted glacier-floe chassis, four controllable magnetic poles (N/S quadrupole),
@@ -16,6 +18,11 @@ export class QuadrupoleVehicle {
 
     // Magnetic flux intensity (0.5 to 1.5)
     this.fluxBoost = 1.0;
+
+    // Vehicle stability & impact feedback
+    this.stability = 1.0;
+    this.shakeTimer = 0;
+    this.hitFlashTimer = 0;
 
     // Field alignment angle in radians (-45 deg to +45 deg)
     this.fieldAngle = 0;
@@ -54,7 +61,17 @@ export class QuadrupoleVehicle {
     if (!pole) return;
     pole.active = !pole.active;
     pole.pulse = 1.0;
+    soundFX.playPoleToggle(pole.active);
     this._showFeedback(`Pole ${pole.id} (${pole.polarity}): ${pole.active ? 'ON' : 'OFF'}`);
+  }
+
+  applyImpact(knockbackVx, damage = 0.34) {
+    this.vx = knockbackVx;
+    this.stability = Math.max(0, this.stability - damage);
+    this.shakeTimer = 0.35;
+    this.hitFlashTimer = 0.25;
+    soundFX.playCollision();
+    this._showFeedback(`IMPACT! Stability: ${Math.round(this.stability * 100)}%`);
   }
 
   _cyclePolePattern() {
@@ -80,6 +97,16 @@ export class QuadrupoleVehicle {
 
     if (this.feedbackTimer > 0) {
       this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+    }
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    }
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    }
+    // Slowly recover stability when not taking hits
+    if (this.shakeTimer <= 0 && this.stability < 1.0) {
+      this.stability = Math.min(1.0, this.stability + 0.04 * dt);
     }
 
     // Pole pulse decay
@@ -235,12 +262,17 @@ export class QuadrupoleVehicle {
     this._lastBaseY = baseY;
 
     const bob = Math.sin(this.time * 2.4) * 3.2;
-    const tilt = Math.sin(this.time * 1.7) * 0.025 + (this.vx / 260) * 0.045;
+    const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * 8 : 0;
+    const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * 6 : 0;
+    const tilt =
+      Math.sin(this.time * 1.7) * 0.025 +
+      (this.vx / 260) * 0.045 +
+      (1 - this.stability) * Math.sin(this.time * 14) * 0.06;
 
     this._renderParticles(ctx, screenX, baseY + bob);
 
     ctx.save();
-    ctx.translate(screenX, baseY + bob);
+    ctx.translate(screenX + shakeX, baseY + bob + shakeY);
     ctx.rotate(tilt);
 
     this._renderGlacierHull(ctx);

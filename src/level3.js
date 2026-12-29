@@ -22,6 +22,12 @@ export class Level3Gauntlet {
     this.laneOffsetY = -28; // narrower channel spacing
     this.time = 0;
 
+    // Moving ice barriers that slide vertically between channels
+    this.barriers = [
+      { x: 30, yOffset: -28, vy: 34, width: 20, height: 42 },
+      { x: 260, yOffset: 28, vy: -34, width: 20, height: 42 },
+    ];
+
     this.lanes = [
       {
         name: 'NORTH CHANNEL',
@@ -159,18 +165,40 @@ export class Level3Gauntlet {
       }
     }
 
-    // Narrower channel 2D collision check
+    // Update moving ice barriers
+    for (const b of this.barriers) {
+      b.yOffset += b.vy * dt;
+      if (b.yOffset > 36 || b.yOffset < -36) {
+        b.vy = -b.vy;
+        b.yOffset = Math.max(-36, Math.min(36, b.yOffset));
+      }
+      if (Math.abs(this.laneOffsetY - b.yOffset) < 22 && Math.abs(vehicle.x - b.x) < 46) {
+        if (vehicle.hitFlashTimer <= 0) {
+          const knock = vehicle.x < b.x ? -180 : 180;
+          vehicle.applyImpact(knock, 0.35);
+        }
+      }
+    }
+
+    // Narrower channel 2D collision check with stability impact
     for (const lane of this.lanes) {
       if (Math.abs(this.laneOffsetY - lane.yOffset) < 18) {
         for (const obs of lane.obstacles) {
           const hitDistX = obs.width * 0.42 + 44;
           if (Math.abs(vehicle.x - obs.x) < hitDistX) {
-            this.state = 'failed';
-            this.failReason = `${lane.name} COLLISION — Switch channels (S / ↓ / Tab)!`;
-            return null;
+            if (vehicle.hitFlashTimer <= 0) {
+              const knock = vehicle.x < obs.x ? -160 : 160;
+              vehicle.applyImpact(knock, 0.34);
+            }
           }
         }
       }
+    }
+
+    if (vehicle.stability <= 0) {
+      this.state = 'failed';
+      this.failReason = 'STABILITY LOST — Too many collisions with ice barriers & obstacles!';
+      return null;
     }
 
     return null;
@@ -203,6 +231,27 @@ export class Level3Gauntlet {
       const laneY = baseY + lane.yOffset;
       this._renderObstacles(ctx, offsetX, laneY, lane.obstacles, vehicle, i === this.activeLane);
       lane.ions.render(ctx, width, laneY, cameraX, vehicle, false);
+    }
+
+    // Render moving ice barriers
+    ctx.save();
+    for (const b of this.barriers) {
+      const sx = offsetX + b.x;
+      const sy = baseY + b.yOffset;
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(sx - b.width / 2, sy - b.height / 2, b.width, b.height);
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx - b.width / 2, sy - b.height / 2, b.width, b.height);
+    }
+    ctx.restore();
+
+    // Red hit-flash overlay on impact
+    if (vehicle.hitFlashTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(248, 113, 113, ${(vehicle.hitFlashTimer * 1.2).toFixed(2)})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
     }
 
     this._renderHUD(ctx, width);

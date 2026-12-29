@@ -8,12 +8,14 @@ import { soundFX } from './audio.js';
  */
 export class Level3Gauntlet {
   constructor() {
-    this.targetPerLane = 7; // stricter focusing objective
+    this.targetPerLane = 4; // per stage (2 stages = 8 total per channel)
     this.totalTime = 45.0;
     this.reset();
   }
 
   reset() {
+    this.stage = 1; // 1 = Calibration, 2 = Core Surge
+    this.stageBannerTimer = 2.0;
     this.state = 'playing';
     this.failReason = '';
     this.overpressureTimer = 0;
@@ -80,7 +82,13 @@ export class Level3Gauntlet {
 
   update(dt, engine, vehicle) {
     this.time += dt;
+    if (this.stageBannerTimer > 0) {
+      this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
+    }
     if (this.state !== 'playing') {
+      if (this.state === 'victory' && (engine.wasKeyPressed('KeyN') || engine.wasKeyPressed('Enter'))) {
+        return 'next_level';
+      }
       if (engine.wasKeyPressed('Enter') || engine.wasKeyPressed('KeyR')) {
         return 'restart';
       }
@@ -120,8 +128,19 @@ export class Level3Gauntlet {
     const northDone = this.lanes[0].ions.deliveredCount >= this.targetPerLane;
     const southDone = this.lanes[1].ions.deliveredCount >= this.targetPerLane;
     if (northDone && southDone) {
-      this.state = 'victory';
-      return null;
+      if (this.stage === 1) {
+        // Advance to Stage 2: Core Surge
+        this.stage = 2;
+        this.stageBannerTimer = 2.5;
+        this.timeRemaining = Math.min(this.totalTime, this.timeRemaining + 20.0);
+        this.lanes[0].ions.deliveredCount = 0;
+        this.lanes[1].ions.deliveredCount = 0;
+        for (const b of this.barriers) b.vy *= 1.35;
+        soundFX.playIonFocus();
+      } else {
+        this.state = 'victory';
+        return null;
+      }
     }
 
     if (vehicle.isCritical) {
@@ -356,7 +375,7 @@ export class Level3Gauntlet {
     ctx.font = '700 11px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `LEVEL 3 — NARROW GAUNTLET  |  TIME: ${Math.ceil(this.timeRemaining)}s  (S / ↓ / Tab)`,
+      `LEVEL 3 (STAGE ${this.stage}/2)  |  TIME: ${Math.ceil(this.timeRemaining)}s  (S / ↓ / Tab)`,
       width / 2,
       28
     );
@@ -413,14 +432,18 @@ export class Level3Gauntlet {
     ctx.fillStyle = '#e6f2f8';
     ctx.font = '500 14px system-ui, -apple-system, sans-serif';
     ctx.fillText(
-      isWin ? 'All narrow channels and complex tubes mastered!' : this.failReason,
+      isWin ? 'Multistage mission cleared! LEVEL 4 UNLOCKED!' : this.failReason,
       width / 2,
       height / 2 + 10
     );
 
     ctx.fillStyle = 'rgba(215, 243, 255, 0.8)';
     ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Press R or Enter for Instant Restart', width / 2, height / 2 + 44);
+    ctx.fillText(
+      isWin ? 'Press N or Enter for Level 4  •  Press R to Restart' : 'Press R or Enter for Instant Restart',
+      width / 2,
+      height / 2 + 44
+    );
     ctx.restore();
   }
 }

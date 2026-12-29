@@ -1,5 +1,6 @@
 import { QuadrupoleVehicle } from './vehicle.js';
 import { IonSystem } from './ions.js';
+import { Level1Tutorial } from './level1.js';
 
 /**
  * Icy Fjord Environment & Rendering System
@@ -12,6 +13,7 @@ export class FjordEnvironment {
     this.cameraX = 0;
     this.vehicle = new QuadrupoleVehicle(0);
     this.ions = new IonSystem();
+    this.level1 = new Level1Tutorial();
 
     this.width = 1280;
     this.height = 720;
@@ -73,10 +75,22 @@ export class FjordEnvironment {
   update(dt, engine) {
     this.time += dt;
 
-    // Update quadrupole vehicle, ion physics, & smooth camera follow
-    this.vehicle.update(dt, engine);
-    this.ions.update(dt, this.vehicle);
-    this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+    // Check Level 1 tutorial state & instant restart
+    const action = this.level1.update(dt, engine, this.vehicle, this.ions);
+    if (action === 'restart') {
+      this.cameraX = 0;
+      this.vehicle = new QuadrupoleVehicle(0);
+      this.ions = new IonSystem();
+      this.level1.reset();
+      return;
+    }
+
+    if (this.level1.state === 'playing') {
+      // Update quadrupole vehicle, ion physics, & smooth camera follow
+      this.vehicle.update(dt, engine);
+      this.ions.update(dt, this.vehicle);
+      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+    }
 
     // Update snowflakes
     for (const flake of this.snowflakes) {
@@ -122,6 +136,7 @@ export class FjordEnvironment {
     const vehicleBaseY = horizonY + (h - horizonY) * 0.52;
     this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
     this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
+    this.level1.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle, this.ions);
 
     this._renderSnow(ctx, w, h);
   }

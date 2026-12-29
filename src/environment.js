@@ -2,6 +2,7 @@ import { QuadrupoleVehicle } from './vehicle.js';
 import { IonSystem } from './ions.js';
 import { Level1Tutorial } from './level1.js';
 import { TwoLaneLevel } from './level2.js';
+import { Level3Gauntlet } from './level3.js';
 
 /**
  * Icy Fjord Environment & Rendering System
@@ -16,6 +17,7 @@ export class FjordEnvironment {
     this.ions = new IonSystem();
     this.level1 = new Level1Tutorial();
     this.level2 = new TwoLaneLevel();
+    this.level3 = new Level3Gauntlet();
     this.currentLevel = 1; // 1 = Tutorial, 2 = Two-Lane Fjord, 3 = Unlocked Level 3
     this.level3Unlocked = false;
 
@@ -79,14 +81,16 @@ export class FjordEnvironment {
   update(dt, engine) {
     this.time += dt;
 
-    // Press L to toggle between Level 1 (Tutorial) and Level 2 (Two-Lane Fjord)
+    // Press L to cycle between Level 1, Level 2, and Level 3 (when unlocked)
     if (engine.wasKeyPressed('KeyL')) {
-      this.currentLevel = this.currentLevel === 1 ? 2 : 1;
+      const maxLevel = this.level3Unlocked ? 3 : 2;
+      this.currentLevel = (this.currentLevel % maxLevel) + 1;
       this.cameraX = 0;
       this.vehicle = new QuadrupoleVehicle(0);
       this.ions = new IonSystem();
       this.level1.reset();
       this.level2.reset();
+      this.level3.reset();
       return;
     }
 
@@ -127,10 +131,19 @@ export class FjordEnvironment {
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
     } else {
-      // Level 3 (Unlocked)
-      this.vehicle.update(dt, engine, this.ions.instability);
-      this.ions.update(dt, this.vehicle);
-      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      const action = this.level3.update(dt, engine, this.vehicle);
+      if (action === 'restart') {
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        this.level3.reset();
+        return;
+      }
+
+      if (this.level3.state === 'playing') {
+        const activeInstability = this.level3.lanes[this.level3.activeLane].ions.instability;
+        this.vehicle.update(dt, engine, activeInstability);
+        this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      }
     }
 
     // Update snowflakes
@@ -183,14 +196,8 @@ export class FjordEnvironment {
       this.level2.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level2.laneOffsetY);
     } else {
-      this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
-      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
-      ctx.save();
-      ctx.fillStyle = '#4ef5c8';
-      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('LEVEL 3 UNLOCKED — FREEPLAY FJORD', w / 2, 24);
-      ctx.restore();
+      this.level3.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level3.laneOffsetY);
     }
 
     this._renderSnow(ctx, w, h);

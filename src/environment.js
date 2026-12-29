@@ -4,6 +4,7 @@ import { Level1Tutorial } from './level1.js';
 import { TwoLaneLevel } from './level2.js';
 import { Level3Gauntlet } from './level3.js';
 import { Level4Apex } from './level4.js';
+import { Level5Maelstrom } from './level5.js';
 
 /**
  * Icy Fjord Environment & Rendering System
@@ -20,6 +21,7 @@ export class FjordEnvironment {
     this.level2 = new TwoLaneLevel();
     this.level3 = new Level3Gauntlet();
     this.level4 = new Level4Apex();
+    this.level5 = new Level5Maelstrom();
     this.currentLevel = 1; // 1..5
     this.level3Unlocked = false;
     this.level4Unlocked = false;
@@ -96,6 +98,7 @@ export class FjordEnvironment {
       this.level2.reset();
       this.level3.reset();
       this.level4.reset();
+      this.level5.reset();
       return;
     }
 
@@ -185,10 +188,21 @@ export class FjordEnvironment {
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
     } else {
-      // Level 5 (Unlocked)
-      this.vehicle.update(dt, engine, this.ions.instability);
-      this.ions.update(dt, this.vehicle);
-      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      const action = this.level5.update(dt, engine, this.vehicle);
+      if (action === 'restart') {
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        this.level5.reset();
+        return;
+      }
+
+      if (this.level5.state === 'playing') {
+        const activeInstability = this.level5.lanes[this.level5.activeLane].ions.instability;
+        const baseTimePressure = (1 - this.level5.timeRemaining / this.level5.totalTime) * 0.34;
+        const fluctuation = Math.sin(this.level5.time * 6.0) * 0.09 + Math.cos(this.level5.time * 9.0) * 0.06;
+        this.vehicle.update(dt, engine, activeInstability, baseTimePressure + fluctuation);
+        this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      }
     }
 
     // Update snowflakes
@@ -247,14 +261,8 @@ export class FjordEnvironment {
       this.level4.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level4.laneOffsetY);
     } else {
-      this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
-      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
-      ctx.save();
-      ctx.fillStyle = '#4ef5c8';
-      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('LEVEL 5 UNLOCKED — MAELSTROM CORE', w / 2, 24);
-      ctx.restore();
+      this.level5.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level5.laneOffsetY);
     }
 
     this._renderSnow(ctx, w, h);

@@ -20,16 +20,17 @@ export class TwoLaneLevel {
     // 0 = Upper Lane, 1 = Lower Lane
     this.activeLane = 0;
     this.laneOffsetY = -36; // smooth visual Y offset
+    this.time = 0;
 
-    // Separate IonSystems for each lane
+    // Separate IonSystems for each lane with staggered, avoidable moving & calving icebergs
     this.lanes = [
       {
         name: 'UPPER LANE',
         yOffset: -42,
         ions: this._createLaneIons(-120, 140),
         obstacles: [
-          { x: -200, width: 52, height: 38 },
-          { x: 320, width: 56, height: 42 },
+          { x: -240, baseX: -240, width: 54, height: 40, vx: 28, range: 110, calveTimer: 4.5, isChunk: false },
+          { x: 260, baseX: 260, width: 58, height: 44, vx: -32, range: 120, calveTimer: 7.0, isChunk: false },
         ],
       },
       {
@@ -37,8 +38,8 @@ export class TwoLaneLevel {
         yOffset: 42,
         ions: this._createLaneIons(-60, 220),
         obstacles: [
-          { x: -120, width: 54, height: 40 },
-          { x: 420, width: 58, height: 44 },
+          { x: -90, baseX: -90, width: 56, height: 42, vx: -26, range: 110, calveTimer: 5.5, isChunk: false },
+          { x: 410, baseX: 410, width: 60, height: 46, vx: 30, range: 120, calveTimer: 8.5, isChunk: false },
         ],
       },
     ];
@@ -56,6 +57,7 @@ export class TwoLaneLevel {
   }
 
   update(dt, engine, vehicle) {
+    this.time += dt;
     if (this.state !== 'playing') {
       if (engine.wasKeyPressed('Enter') || engine.wasKeyPressed('KeyR')) {
         return 'restart';
@@ -105,6 +107,43 @@ export class TwoLaneLevel {
       this.overpressureTimer = Math.max(0, this.overpressureTimer - dt * 1.5);
     }
 
+    // Update moving & calving icebergs across both lanes
+    for (const lane of this.lanes) {
+      for (let i = lane.obstacles.length - 1; i >= 0; i--) {
+        const obs = lane.obstacles[i];
+        obs.x += obs.vx * dt;
+
+        if (obs.isChunk) {
+          obs.life -= dt;
+          if (obs.life <= 0) {
+            lane.obstacles.splice(i, 1);
+            continue;
+          }
+        } else {
+          // Patrol within avoidable range
+          if (obs.x > obs.baseX + obs.range || obs.x < obs.baseX - obs.range) {
+            obs.vx = -obs.vx;
+            obs.x = Math.max(obs.baseX - obs.range, Math.min(obs.baseX + obs.range, obs.x));
+          }
+
+          // Calving timer: spawn a smaller drifting ice chunk
+          obs.calveTimer -= dt;
+          if (obs.calveTimer <= 0) {
+            obs.calveTimer = 6.5 + Math.random() * 3.0;
+            const dir = obs.vx >= 0 ? 1 : -1;
+            lane.obstacles.push({
+              x: obs.x + dir * 28,
+              width: 28,
+              height: 22,
+              vx: dir * 55,
+              life: 4.0,
+              isChunk: true,
+            });
+          }
+        }
+      }
+    }
+
     // Accurate 2D lane-obstacle collision using vehicle's current laneOffsetY
     for (const lane of this.lanes) {
       if (Math.abs(this.laneOffsetY - lane.yOffset) < 24) {
@@ -140,7 +179,7 @@ export class TwoLaneLevel {
     for (let i = 0; i < this.lanes.length; i++) {
       const lane = this.lanes[i];
       const laneY = baseY + lane.yOffset;
-      this._renderObstacles(ctx, offsetX, laneY, lane.obstacles);
+      this._renderObstacles(ctx, offsetX, laneY, lane.obstacles, vehicle, i === this.activeLane);
       lane.ions.render(ctx, width, laneY, cameraX, vehicle, false);
     }
 
@@ -155,14 +194,28 @@ export class TwoLaneLevel {
     }
   }
 
-  _renderObstacles(ctx, offsetX, laneY, obstacles) {
+  _renderObstacles(ctx, offsetX, laneY, obstacles, vehicle, isActiveLane) {
     ctx.save();
     for (const obs of obstacles) {
       const sx = offsetX + obs.x;
       const hw = obs.width * 0.5;
       const h = obs.height;
 
-      ctx.fillStyle = '#b4e1f5';
+      // Proximity warning ring when approaching in the active lane
+      const dist = Math.abs(vehicle.x - obs.x);
+      if (isActiveLane && dist < 170) {
+        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(this.time * 10));
+        ctx.strokeStyle = `rgba(255, 107, 107, ${pulse.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, laneY - h * 0.3, hw + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Calving warning crack animation (< 1.2s before calving)
+      const isAboutToCalve = !obs.isChunk && obs.calveTimer < 1.2;
+
+      ctx.fillStyle = obs.isChunk ? '#9ad7f5' : '#b4e1f5';
       ctx.beginPath();
       ctx.moveTo(sx - hw, laneY + 6);
       ctx.lineTo(sx - hw * 0.4, laneY - h * 0.7);
@@ -170,6 +223,16 @@ export class TwoLaneLevel {
       ctx.lineTo(sx + hw, laneY + 6);
       ctx.closePath();
       ctx.fill();
+
+      if (isAboutToCalve) {
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, laneY - h * 0.85);
+        ctx.lineTo(sx - 5, laneY - h * 0.4);
+        ctx.lineTo(sx + 4, laneY);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

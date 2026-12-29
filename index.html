@@ -9,9 +9,80 @@
 <body>
   <div id="game-container">
     <canvas id="gameCanvas"></canvas>
+
+    <!-- Top-left polished HUD -->
     <div id="hud">
-      <div class="hud-title">FJORDBOUND</div>
-      <div class="hud-controls">A / D or ← / → to propel &bull; W / ↑ boost &bull; 1–4 or Click poles to toggle &bull; Q alternate &bull; E / R or Scroll to align field &bull; Space pause</div>
+      <div class="hud-row">
+        <span class="hud-title">FJORDBOUND</span>
+        <span id="hud-level-badge" class="badge">LVL 1</span>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-pause" class="hud-btn" title="Pause (Space / Esc)">Pause</button>
+        <button id="btn-sound" class="hud-btn" title="Toggle Sound">Sound: ON</button>
+      </div>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <div id="menu-overlay" class="overlay">
+      <div class="panel">
+        <h1 class="menu-title">FJORDBOUND</h1>
+        <p class="menu-subtitle">Cryo-Magnetic Quadrupole Expedition</p>
+
+        <div class="menu-buttons">
+          <button id="btn-play" class="btn primary">Play</button>
+          <button id="btn-how-to-play" class="btn">How to Play</button>
+          <button id="btn-menu-sound" class="btn">Sound: ON</button>
+        </div>
+
+        <div class="level-select">
+          <div class="section-label">SELECT LEVEL</div>
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- How to Play Overlay -->
+    <div id="howto-overlay" class="overlay hidden">
+      <div class="panel wide">
+        <h2>HOW TO PLAY</h2>
+        <div class="howto-grid">
+          <div>
+            <h3>Controls</h3>
+            <ul>
+              <li><strong>A / D</strong> or <strong>← / →</strong>: Propel vehicle</li>
+              <li><strong>W / ↑</strong>: Magnetic flux boost (raises pressure)</li>
+              <li><strong>S / ↓ / Tab</strong>: Switch fjord lanes (Levels 2–5)</li>
+              <li><strong>1–4</strong> or <strong>Click Pole</strong>: Toggle individual poles</li>
+              <li><strong>Q</strong>: Cycle pole patterns &bull; <strong>X</strong>: Invert N↔S</li>
+              <li><strong>E / R</strong> or <strong>Scroll</strong>: Align field (&plusmn;45&deg;) &bull; <strong>F</strong>: Reset</li>
+              <li><strong>Space / Esc</strong>: Pause</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Objectives &amp; Survival</h3>
+            <ul>
+              <li>Guide charged ions into the winding cryo-tube intakes.</li>
+              <li>Match the required alignment &amp; pole count (all 4 poles in interference zones).</li>
+              <li>Avoid moving/calving icebergs and sliding ice barriers.</li>
+              <li>Keep the central pressure gauge out of the redline zone.</li>
+            </ul>
+          </div>
+        </div>
+        <button id="btn-howto-back" class="btn primary">Back to Menu</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <div class="menu-buttons">
+          <button id="btn-resume" class="btn primary">Resume</button>
+          <button id="btn-restart" class="btn">Restart Level</button>
+          <button id="btn-pause-sound" class="btn">Sound: ON</button>
+          <button id="btn-main-menu" class="btn">Main Menu</button>
+        </div>
+      </div>
     </div>
   </div>
   <script type="module" src="src/main.js"></script>

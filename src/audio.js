@@ -5,6 +5,12 @@
 class SoundFX {
   constructor() {
     this.ctx = null;
+    this.muted = false;
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
   }
 
   _ensureCtx() {
@@ -21,6 +27,7 @@ class SoundFX {
   }
 
   _tone(freq, duration, type = 'sine', gainVal = 0.12, slideTo = null) {
+    if (this.muted) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
 

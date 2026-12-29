@@ -1,4 +1,5 @@
 import { QuadrupoleVehicle } from './vehicle.js';
+import { IonSystem } from './ions.js';
 
 /**
  * Icy Fjord Environment & Rendering System
@@ -10,6 +11,7 @@ export class FjordEnvironment {
     this.time = 0;
     this.cameraX = 0;
     this.vehicle = new QuadrupoleVehicle(0);
+    this.ions = new IonSystem();
 
     this.width = 1280;
     this.height = 720;
@@ -71,8 +73,9 @@ export class FjordEnvironment {
   update(dt, engine) {
     this.time += dt;
 
-    // Update quadrupole vehicle & smooth camera follow
+    // Update quadrupole vehicle, ion physics, & smooth camera follow
     this.vehicle.update(dt, engine);
+    this.ions.update(dt, this.vehicle);
     this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
 
     // Update snowflakes
@@ -117,6 +120,7 @@ export class FjordEnvironment {
 
     const vehicleScreenX = w * 0.5 + (this.vehicle.x - this.cameraX);
     const vehicleBaseY = horizonY + (h - horizonY) * 0.52;
+    this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
     this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
 
     this._renderSnow(ctx, w, h);

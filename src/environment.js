@@ -1,6 +1,7 @@
 import { QuadrupoleVehicle } from './vehicle.js';
 import { IonSystem } from './ions.js';
 import { Level1Tutorial } from './level1.js';
+import { TwoLaneLevel } from './level2.js';
 
 /**
  * Icy Fjord Environment & Rendering System
@@ -14,6 +15,8 @@ export class FjordEnvironment {
     this.vehicle = new QuadrupoleVehicle(0);
     this.ions = new IonSystem();
     this.level1 = new Level1Tutorial();
+    this.level2 = new TwoLaneLevel();
+    this.currentLevel = 1; // 1 = Tutorial, 2 = Two-Lane Fjord
 
     this.width = 1280;
     this.height = 720;
@@ -75,21 +78,45 @@ export class FjordEnvironment {
   update(dt, engine) {
     this.time += dt;
 
-    // Check Level 1 tutorial state & instant restart
-    const action = this.level1.update(dt, engine, this.vehicle, this.ions);
-    if (action === 'restart') {
+    // Press L to toggle between Level 1 (Tutorial) and Level 2 (Two-Lane Fjord)
+    if (engine.wasKeyPressed('KeyL')) {
+      this.currentLevel = this.currentLevel === 1 ? 2 : 1;
       this.cameraX = 0;
       this.vehicle = new QuadrupoleVehicle(0);
       this.ions = new IonSystem();
       this.level1.reset();
+      this.level2.reset();
       return;
     }
 
-    if (this.level1.state === 'playing') {
-      // Update quadrupole vehicle, ion physics, & smooth camera follow
-      this.vehicle.update(dt, engine);
-      this.ions.update(dt, this.vehicle);
-      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+    if (this.currentLevel === 1) {
+      const action = this.level1.update(dt, engine, this.vehicle, this.ions);
+      if (action === 'restart') {
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        this.ions = new IonSystem();
+        this.level1.reset();
+        return;
+      }
+
+      if (this.level1.state === 'playing') {
+        this.vehicle.update(dt, engine);
+        this.ions.update(dt, this.vehicle);
+        this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      }
+    } else {
+      const action = this.level2.update(dt, engine, this.vehicle);
+      if (action === 'restart') {
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        this.level2.reset();
+        return;
+      }
+
+      if (this.level2.state === 'playing') {
+        this.vehicle.update(dt, engine);
+        this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      }
     }
 
     // Update snowflakes
@@ -134,9 +161,14 @@ export class FjordEnvironment {
 
     const vehicleScreenX = w * 0.5 + (this.vehicle.x - this.cameraX);
     const vehicleBaseY = horizonY + (h - horizonY) * 0.52;
-    this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
-    this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
-    this.level1.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle, this.ions);
+    if (this.currentLevel === 1) {
+      this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
+      this.level1.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle, this.ions);
+    } else {
+      this.level2.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level2.laneOffsetY);
+    }
 
     this._renderSnow(ctx, w, h);
   }

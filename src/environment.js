@@ -3,6 +3,7 @@ import { IonSystem } from './ions.js';
 import { Level1Tutorial } from './level1.js';
 import { TwoLaneLevel } from './level2.js';
 import { Level3Gauntlet } from './level3.js';
+import { Level4Apex } from './level4.js';
 
 /**
  * Icy Fjord Environment & Rendering System
@@ -18,6 +19,7 @@ export class FjordEnvironment {
     this.level1 = new Level1Tutorial();
     this.level2 = new TwoLaneLevel();
     this.level3 = new Level3Gauntlet();
+    this.level4 = new Level4Apex();
     this.currentLevel = 1; // 1 = Tutorial, 2 = Two-Lane, 3 = Gauntlet, 4 = Apex Fjord
     this.level3Unlocked = false;
     this.level4Unlocked = false;
@@ -92,6 +94,7 @@ export class FjordEnvironment {
       this.level1.reset();
       this.level2.reset();
       this.level3.reset();
+      this.level4.reset();
       return;
     }
 
@@ -155,10 +158,20 @@ export class FjordEnvironment {
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
     } else {
-      // Level 4 (Unlocked)
-      this.vehicle.update(dt, engine, this.ions.instability);
-      this.ions.update(dt, this.vehicle);
-      this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      const action = this.level4.update(dt, engine, this.vehicle);
+      if (action === 'restart') {
+        this.cameraX = 0;
+        this.vehicle = new QuadrupoleVehicle(0);
+        this.level4.reset();
+        return;
+      }
+
+      if (this.level4.state === 'playing') {
+        const activeInstability = this.level4.lanes[this.level4.activeLane].ions.instability;
+        const timePressure = (1 - this.level4.timeRemaining / this.level4.totalTime) * 0.3;
+        this.vehicle.update(dt, engine, activeInstability, timePressure);
+        this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
+      }
     }
 
     // Update snowflakes
@@ -214,14 +227,8 @@ export class FjordEnvironment {
       this.level3.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
       this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level3.laneOffsetY);
     } else {
-      this.ions.render(ctx, w, vehicleBaseY, this.cameraX, this.vehicle);
-      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY);
-      ctx.save();
-      ctx.fillStyle = '#4ef5c8';
-      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('LEVEL 4 UNLOCKED — APEX FJORD', w / 2, 24);
-      ctx.restore();
+      this.level4.render(ctx, w, h, vehicleBaseY, this.cameraX, this.vehicle);
+      this.vehicle.render(ctx, vehicleScreenX, vehicleBaseY + this.level4.laneOffsetY);
     }
 
     this._renderSnow(ctx, w, h);

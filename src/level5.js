@@ -59,6 +59,7 @@ export class Level5Maelstrom {
   _createMaelstromIons(startX, endX) {
     const sys = new IonSystem();
     sys.requireAllFourPoles = true;
+    sys.maxAlignDiffOverride = 0.11; // Ultimate ~6 deg alignment challenge
     sys.interferenceZones = [
       { x: startX + 60, radius: 115 },
       { x: endX - 50, radius: 110 },
@@ -272,6 +273,20 @@ export class Level5Maelstrom {
     }
 
     this._renderHUD(ctx, width);
+
+    const activeIons = this.lanes[this.activeLane].ions;
+    if ((activeIons._inInterference || activeIons._needsPrecision) && this.state === 'playing') {
+      ctx.save();
+      ctx.fillStyle = '#f0abfc';
+      ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        'ULTIMATE ALIGNMENT: ALL 4 POLES + ±6° LOCK REQUIRED!',
+        width / 2,
+        84
+      );
+      ctx.restore();
+    }
 
     if (this.state !== 'playing') {
       this._renderEndOverlay(ctx, width, height);

@@ -11,6 +11,7 @@ export class IonSystem {
     this.deliveredCount = 0;
     this.instability = 0;
     this.requireAllFourPoles = false;
+    this.maxAlignDiffOverride = null;
     this.interferenceZones = [];
 
     // Winding tube geometry in world coordinates relative to origin
@@ -74,7 +75,12 @@ export class IonSystem {
       (z) => Math.abs(vehicle.x - z.x) < z.radius
     );
     const minPoles = this.requireAllFourPoles || inInterference ? 4 : 2;
-    const maxAlignDiff = this.requireAllFourPoles || inInterference ? 0.18 : 0.35;
+    const maxAlignDiff =
+      this.maxAlignDiffOverride !== null
+        ? this.maxAlignDiffOverride
+        : this.requireAllFourPoles || inInterference
+          ? 0.18
+          : 0.35;
 
     this._inInterference = inInterference;
     this._needsPrecision = (activePoles.length < minPoles || alignmentDiff >= maxAlignDiff) && Math.abs(dxToIntake) < 380;

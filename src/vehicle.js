@@ -92,7 +92,7 @@ export class QuadrupoleVehicle {
     this._showFeedback(`Pattern: ${p.name}`);
   }
 
-  update(dt, engine, ionInstability = 0) {
+  update(dt, engine, ionInstability = 0, timePressure = 0) {
     this.time += dt;
 
     if (this.feedbackTimer > 0) {
@@ -225,6 +225,7 @@ export class QuadrupoleVehicle {
         alignmentStress +
         imbalanceStress +
         instabilityStress +
+        timePressure +
         (boosting ? 0.22 : 0)
     );
     this.pressure += (this.targetPressure - this.pressure) * Math.min(5 * dt, 1);

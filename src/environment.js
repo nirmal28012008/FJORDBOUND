@@ -141,7 +141,8 @@ export class FjordEnvironment {
 
       if (this.level3.state === 'playing') {
         const activeInstability = this.level3.lanes[this.level3.activeLane].ions.instability;
-        this.vehicle.update(dt, engine, activeInstability);
+        const timePressure = (1 - this.level3.timeRemaining / this.level3.totalTime) * 0.28;
+        this.vehicle.update(dt, engine, activeInstability, timePressure);
         this.cameraX += (this.vehicle.x - this.cameraX) * Math.min(4 * dt, 1);
       }
     }

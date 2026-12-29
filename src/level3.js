@@ -1,4 +1,5 @@
 import { IonSystem } from './ions.js';
+import { soundFX } from './audio.js';
 
 /**
  * Level 3: Narrow Fjord Gauntlet
@@ -7,7 +8,8 @@ import { IonSystem } from './ions.js';
  */
 export class Level3Gauntlet {
   constructor() {
-    this.targetPerLane = 5;
+    this.targetPerLane = 7; // stricter focusing objective
+    this.totalTime = 45.0;
     this.reset();
   }
 
@@ -16,7 +18,8 @@ export class Level3Gauntlet {
     this.failReason = '';
     this.overpressureTimer = 0;
     this.maxOverpressureTime = 1.6;
-    this.timeRemaining = 50.0;
+    this.timeRemaining = this.totalTime;
+    this._warningCooldown = 0;
 
     this.activeLane = 0;
     this.laneOffsetY = -28; // narrower channel spacing
@@ -85,6 +88,13 @@ export class Level3Gauntlet {
     }
 
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+    if (this.timeRemaining < 10 && this.timeRemaining > 0) {
+      this._warningCooldown -= dt;
+      if (this._warningCooldown <= 0) {
+        this._warningCooldown = 1.0;
+        soundFX.playWarning();
+      }
+    }
     if (this.timeRemaining <= 0) {
       this.state = 'failed';
       this.failReason = 'TIME EXPIRED — Channel both complex tubes faster!';
@@ -272,6 +282,16 @@ export class Level3Gauntlet {
 
     if (this.overpressureTimer > 0.05 && this.state === 'playing') {
       this._renderOverpressureWarning(ctx, width);
+    }
+
+    if (this.timeRemaining < 10 && this.state === 'playing') {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 10);
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 107, 107, ${(0.6 + pulse * 0.4).toFixed(2)})`;
+      ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LOW TIME — PRESSURE RISING!', width / 2, 122);
+      ctx.restore();
     }
 
     if (this.state !== 'playing') {

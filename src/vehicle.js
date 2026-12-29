@@ -38,6 +38,7 @@ export class QuadrupoleVehicle {
 
     this.patternIndex = 0;
     this.hoveredPoleId = null;
+    this.magneticInstability = 0;
 
     // Last screen transform for mouse hit-testing
     this._lastScreenX = 0;
@@ -76,10 +77,11 @@ export class QuadrupoleVehicle {
 
   _cyclePolePattern() {
     const patterns = [
-      { name: 'All Poles Active', mask: [true, true, true, true] },
-      { name: 'Diagonal A (1 & 4)', mask: [true, false, false, true] },
-      { name: 'Diagonal B (2 & 3)', mask: [false, true, true, false] },
-      { name: 'Upper Pair (1 & 2)', mask: [true, true, false, false] },
+      { name: 'Quadrupole Full (All 4)', mask: [true, true, true, true] },
+      { name: 'Diagonal Alpha (1 & 4)', mask: [true, false, false, true] },
+      { name: 'Diagonal Beta (2 & 3)', mask: [false, true, true, false] },
+      { name: 'Upper Dipole (1 & 2)', mask: [true, true, false, false] },
+      { name: 'Lower Dipole (3 & 4)', mask: [false, false, true, true] },
     ];
     this.patternIndex = (this.patternIndex + 1) % patterns.length;
     const p = patterns[this.patternIndex];
@@ -89,7 +91,21 @@ export class QuadrupoleVehicle {
       }
       pole.active = p.mask[idx];
     });
+    this.magneticInstability = Math.min(1, this.magneticInstability + 0.18);
+    soundFX.playPoleToggle(true);
     this._showFeedback(`Pattern: ${p.name}`);
+  }
+
+  _invertPolarities() {
+    for (const pole of this.poles) {
+      pole.polarity = pole.polarity === 'N' ? 'S' : 'N';
+      pole.color = pole.polarity === 'N' ? '#ff5a5f' : '#4ea8ff';
+      pole.glow = pole.polarity === 'N' ? 'rgba(255, 90, 95, 0.55)' : 'rgba(78, 168, 255, 0.55)';
+      pole.pulse = 1.0;
+    }
+    this.magneticInstability = Math.min(1, this.magneticInstability + 0.25);
+    soundFX.playPoleToggle(true);
+    this._showFeedback('Polarities Inverted (N ↔ S)');
   }
 
   update(dt, engine, ionInstability = 0, timePressure = 0) {
@@ -122,9 +138,12 @@ export class QuadrupoleVehicle {
     if (engine.wasKeyPressed('Digit3')) this._togglePole(2);
     if (engine.wasKeyPressed('Digit4')) this._togglePole(3);
 
-    // Keyboard: Q cycles pole activation pattern
+    // Keyboard: Q cycles pole activation pattern, X inverts N/S polarities
     if (engine.wasKeyPressed('KeyQ')) {
       this._cyclePolePattern();
+    }
+    if (engine.wasKeyPressed('KeyX')) {
+      this._invertPolarities();
     }
 
     // Field alignment: E / R keys or mouse wheel
@@ -211,11 +230,14 @@ export class QuadrupoleVehicle {
     this.vx = Math.max(-effectiveMax, Math.min(effectiveMax, this.vx));
     this.x += this.vx * dt;
 
+    // Decay magnetic instability over time
+    this.magneticInstability = Math.max(0, this.magneticInstability - 0.35 * dt);
+
     // Dynamic pressure based on speed, magnetic alignment, pole imbalance, ion instability, and boost
     const speedRatio = Math.min(Math.abs(this.vx) / 260, 1);
     const alignmentStress = (Math.abs(this.fieldAngle) / (Math.PI / 4)) * 0.22;
     const imbalanceStress = activeCount % 2 !== 0 ? 0.12 : 0;
-    const instabilityStress = ionInstability * 0.28;
+    const instabilityStress = Math.max(ionInstability, this.magneticInstability) * 0.28;
 
     this.targetPressure = Math.min(
       1.05,
@@ -376,6 +398,15 @@ export class QuadrupoleVehicle {
     ctx.closePath();
     ctx.fill();
 
+    ctx.restore();
+
+    // Clear alignment degree readout
+    const deg = Math.round((this.fieldAngle * 180) / Math.PI);
+    ctx.save();
+    ctx.fillStyle = Math.abs(deg) <= 10 ? '#4ef5c8' : '#fbbf24';
+    ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`ALIGN: ${deg >= 0 ? '+' : ''}${deg}°`, 0, -48);
     ctx.restore();
   }
 
